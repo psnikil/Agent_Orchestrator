@@ -8,13 +8,14 @@ import logging
 logger = logging.getLogger("graph.nodes")
 
 class Nodes:
-    def __init__(self, state: GraphState):
+    def __init__(self, state: GraphState = None):
         self.ollama_client = OllamaClient()
         self.state = state
 
     
     def decompose_query(self,state:GraphState)->GraphState:
         logger.info("--- ENTERING NODE: decompose_query ---")
+        # query = "Query: " + state["query"] + "\nContext: " + state["context"]
         query = state["query"]
         
         decompose = self.ollama_client.orch_decompose_llm_f(query)
@@ -32,6 +33,7 @@ class Nodes:
         answer = self.ollama_client.orch_generation_llm_f(tasks)
 
         state["generation"] = answer
+        state["context"] += "\n [AI MESSAGE]: " + answer
         state["status"] = None
         logger.info("--- EXITING NODE: generation ---")
         return state
@@ -39,5 +41,9 @@ class Nodes:
     def ask_more_info(self, state: GraphState) -> GraphState:
         logger.info("--- ENTERING NODE: ask_more_info ---")
         print("\n[Assistant]: I need more information to process your request.")
+        if state["context"] == "":
+            state["context"] = "\n [User Query]: " + state["query"]
+        else:
+            state["context"] += "\n [User Edit]: " + state["query"]
         logger.info("--- EXITING NODE: ask_more_info ---")
         return state

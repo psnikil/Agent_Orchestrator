@@ -12,6 +12,7 @@ class GraphState(TypedDict):
     """
 
     query:str
+    context:str
     generation:str
     route_taken:List[str]
     human_edits:List[str]

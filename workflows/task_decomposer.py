@@ -1,0 +1,53 @@
+import os
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import MemorySaver
+
+from graph.graph_data_models import GraphState
+from graph.nodes import Nodes
+from graph.router import Router
+from utils.logger import OrchestratorLogger
+
+def create_graph(logger: OrchestratorLogger = None):
+    # Initialize components
+    node_handler = Nodes()
+    router_handler = Router(logger=logger)
+
+    # Define the graph
+    workflow = StateGraph(GraphState)
+
+    # Add nodes
+    workflow.add_node("decompose_query", node_handler.decompose_query)
+    workflow.add_node("generation", node_handler.generation)
+    workflow.add_node("more_info", node_handler.ask_more_info)
+
+    # Add edges
+    # Standard edges
+    workflow.add_edge("decompose_query", "generation")
+    workflow.add_edge("generation", END)
+    workflow.add_edge("more_info", END)
+
+    # Conditional edges from START using the router
+    workflow.add_conditional_edges(
+        START,
+        router_handler.router,
+        {
+            "decompose": "decompose_query",
+            "more_info": "more_info"
+        }
+    )
+
+    # Initialize memory saver
+    memory = MemorySaver()
+
+    # Compile the graph with memory
+    app = workflow.compile(checkpointer=memory)
+    
+    # Print the graph
+    print("\n--- Compiled Graph ---")
+    try:
+        app.get_graph().print_ascii()
+    except Exception as e:
+        print(f"Could not print ASCII graph: {e}")
+    print("----------------------\n")
+    
+    return app
