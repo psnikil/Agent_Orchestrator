@@ -1,2 +1,7 @@
 .env
 dev*.*
+.artifacts
+log_data
+.venv
+__pycache__
+pyrefly.toml

@@ -1,0 +1,70 @@
+[project]
+name = "agent-orchestrator"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+python-platform = "sys.platform"
+dependencies = [
+    "grandalf>=0.8",
+    "ipykernel>=7.1.0",
+    "langchain>=1.2.7",
+    "langchain-community>=0.4.1",
+    "langchain-core>=1.2.7",
+    "langchain-ollama>=1.0.1",
+    "langchain-openai>=1.1.7",
+    "langgraph>=1.0.7",
+    "openai>=2.16.0",
+    "pydantic>=2.12.5",
+    "pydantic-settings>=2.12.0",
+    "python-dotenv>=1.2.1",
+]
+
+[dependency-groups]
+dev = [
+    "ipython>=9.9.0",
+    "pytest>=9.0.2",
+    "ruff>=0.14.14"
+]
+
+# Pyrefly header
+[tool.pyrefly]
+
+#### configuring what to type check and where to import from
+project-includes = ["src","**/*.py*"]
+project-excludes = ["**/.[!/.]*", "**/tests"]
+search-path = ["src"]
+site-package-path = [".venv/lib/python3.13/site-packages"]
+
+#### configuring your python environment
+python-platform = "linux"
+python-version = "3.13"
+python-interpreter-path = ".venv/bin/python3"
+
+#### configuring your type check settings
+replace-imports-with-any = [
+  "sympy.*",
+  "*.series",
+]
+
+ignore-errors-in-generated-code = true
+
+[tool.pyrefly.errors]
+bad-assignment = false
+invalid-argument = false
+
+[[tool.pyrefly.sub-config]]
+# apply this config to all files in `sub/project`
+matches = "sub/project/**"
+
+# enable `assert-type` errors in `sub/project`
+[tool.pyrefly.sub-config.errors]
+assert-type = true
+
+[[tool.pyrefly.sub-config]]
+# apply this config to all files in `sub`
+matches = "sub/**"
+
+# disable `assert-type` errors in `sub/project`
+[tool.pyrefly.sub-config.errors]
+assert-type = false
