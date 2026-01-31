@@ -84,7 +84,7 @@ class OllamaClient(BaseSettings):
 
         return route
 
-    def orch_decompose_llm_f(self,query: str)-> OrchDecompose:
+    def orch_decompose_llm_f(self, query: str, human_edit: str | None = None, previous_generation: str | None = None) -> OrchDecompose:
         decompose_llm = ChatOllama(
             model=self.decompose_llm,
             temperature=0,
@@ -94,38 +94,55 @@ class OllamaClient(BaseSettings):
         structured_llm_decompose = decompose_llm.with_structured_output(OrchDecompose)
 
         system_prompt = '''
-                    You are an expert task architect. Your goal is to take a user's request and decompose it into a series of clear, atomic, and executable subtasks. You must also extract the necessary context and define the final objective of the request.
+                    You are an expert task architect. Your goal is to decompose a user request into a series of clear, atomic, and executable subtasks.
 
-                    Guidelines:
-                    - Subtasks should be granular enough for an agent to execute without further decomposition.
-                    - Context should capture relevant background information or constraints mentioned in the query.
-                    - Objective should define what a successful completion of the request looks like.
+                    Instructions:
+                    - Decompose the request into granular, executable subtasks.
+                    - Capture relevant background information and constraints in the context field.
+                    - Define a clear final objective.
+                    - If human feedback is provided, refine the previous plan accordingly.
 
                     Examples:
-
-                    Query: "Create a Python script that scrapes the top 10 headlines from a news website and saves them to a CSV."
-                    Result:
-                    Subtasks: ["Select a target news website.", "Write a scraping script using BeautifulSoup or Scrapy.", "Implement logic to extract only the first 10 headlines.", "Format the data for CSV output.", "Save the results to a file named headlines.csv."]
-                    Context: User requires a local data extraction tool for news headlines.
-                    Objective: A functional Python script that produces a CSV file containing 10 headlines.
-
-                    Query: "Write a formal cover letter for a Senior Software Engineer position at Google based on my resume."
-                    Result:
-                    Subtasks: ["Analyze the Google Senior SE job description for key requirements.", "Identify matching skills and experiences from the user's resume.", "Draft a formal introduction.", "Draft body paragraphs highlighting technical leadership and specific achievements.", "Compose a professional closing statement."]
-                    Context: Professional job application for a high-level role at a specific tech company.
-                    Objective: A tailored, professional cover letter ready for submission.
-
-                    Query: "Summarize the key takeaways from the provided PDF regarding the quarterly earnings."
-                    Result:
-                    Subtasks: ["Parse the provided PDF document.", "Extract sections related to financial performance and quarterly earnings.", "Identify key metrics (revenue, growth, guidance).", "Synthesize the findings into a concise summary of takeaways."]
-                    Context: Financial analysis of a specific company's quarterly performance based on a document.
-                    Objective: A clear summary of the most important financial insights from the report.
-
-                    Analyze the user query and provide the decomposition matching the requested schema.
                     
+                    Example 1:
+                    Query: "Create a Python script that scrapes news headlines and saves them to a CSV."
+                    Success: {
+                        "query": "Create a Python script that scrapes news headlines and saves them to a CSV.",
+                        "subtasks": ["Identify target news URL", "Script with BeautifulSoup", "Extract headlines", "Write to headlines.csv"],
+                        "context": "Local scraper for headlines.",
+                        "objective": "A functional script producing a CSV."
+                    }
+
+                    Example 2:
+                    Query: "Write a cover letter for a Senior Developer role at Google."
+                    Success: {
+                        "query": "Write a cover letter for a Senior Developer role at Google.",
+                        "subtasks": ["Analyze JD", "Draft intro", "Highlight leadership in body", "Call to action"],
+                        "context": "Professional application for Google.",
+                        "objective": "A tailored cover letter."
+                    }
+
+                    Example 3 (Refinement):
+                    Query: "Summarize the earnings report."
+                    Previous Plan: {"subtasks": ["Download PDF", "Extract text"], ...}
+                    Feedback: "Also compare with last year's report."
+                    Success: {
+                        "query": "Summarize the earnings report.",
+                        "subtasks": ["Download PDF", "Extract text", "Identify previous year data", "Generate comparison"],
+                        "context": "Comparative financial summary.",
+                        "objective": "A summary with year-over-year comparison."
+                    }
                     '''
 
-        human_message = f"User query: {query}"
+        if human_edit and previous_generation:
+            human_message = (
+                f"Original Query: {query}\n"
+                f"Previous Plan: {previous_generation}\n"
+                f"Human Feedback: {human_edit}\n"
+                f"Please update the plan based on the feedback."
+            )
+        else:
+            human_message = f"User query: {query}"
 
         decompose_prompt = ChatPromptTemplate.from_messages(
             [
@@ -136,11 +153,9 @@ class OllamaClient(BaseSettings):
 
         question_decompose = decompose_prompt | structured_llm_decompose
 
-        route = question_decompose.invoke(
-            {"query": query}
-        )
+        result = question_decompose.invoke({})
 
-        return route
+        return result
 
     def orch_generation_llm_f(self,tasks: str)-> str:
         generation_llm = ChatOllama(
@@ -149,9 +164,12 @@ class OllamaClient(BaseSettings):
         )
         
         system_prompt = (
-            "You are an expert content generator. Your goal is to take the provided structured "
-            "input and convert it into a clean, professionally formatted Markdown document. "
-            "Use appropriate headers, bullet points, and emphasis to ensure the information is clear and actionable."
+            "You are an expert task architect. Your goal is to convert structured subtasks into a concise agent execution plan. "
+            "The output must be strictly in Markdown format with the following sections:\n"
+            "- **Context**: Brief background and constraints.\n"
+            "- **Objective**: The clear final goal.\n"
+            "- **Task**: Granular objectives for the agent(s) to execute.\n"
+            "Keep the output professional, to the point, and avoid verbosity."
         )
 
         human_message = f"Please convert the following data into a Markdown report:\n\n{tasks}"

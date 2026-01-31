@@ -2,11 +2,12 @@ import os
 import uuid
 import json
 from datetime import datetime
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import Command
 
 from graph.graph_data_models import GraphState
 from workflows.task_decomposer import create_graph
@@ -14,8 +15,6 @@ from utils.logger import OrchestratorLogger
 
 # Load environment variables
 load_dotenv()
-
-
 
 def save_plan(content: str):
     artifact_dir = ".artifacts"
@@ -26,23 +25,47 @@ def save_plan(content: str):
         f.write(content)
     print(f"\nSaved resulting markdown to {plan_file}")
 
+def run_interaction(app, initial_input: Any, config: Dict, logger: OrchestratorLogger) -> Dict:
+    """Runs a single interaction through the graph, handling interrupts."""
+    current_input = initial_input
+    final_state = {}
+    
+    while True:
+        interrupt_found = False
+        # Stream the graph execution
+        for update in app.stream(current_input, config=config, stream_mode="updates"):
+            if "__interrupt__" in update:
+                interrupt_found = True
+                interrupt_val = update["__interrupt__"][0]
+                
+                print(f"\n[Assistant]: {interrupt_val.value}")
+                human_response = input("[User Edit]: ").strip()
+                
+                # Resume with the human response
+                current_input = Command(resume=human_response)
+                break
+            
+            for node_name, node_update in update.items():
+                final_state.update(node_update)
+                logger.log_state(node_name, final_state)
+
+        if not interrupt_found:
+            break
+            
+    return final_state
+
 def main():
     print("--- Welcome to the Agent Orchestrator CLI ---")
     print("Type your request or '/exit' to quit.")
     
-    # Generate a unique thread ID for the persistent session
     thread_id = str(uuid.uuid4())
-    session_id = thread_id[:8] # Shorter ID for log filenames
-    
-    # Setup logger first so it can be passed to components
+    session_id = thread_id[:8]
     orchestrator_logger = OrchestratorLogger(session_id)
-    
     app = create_graph(logger=orchestrator_logger)
-    
     config = {"configurable": {"thread_id": thread_id}}
     
-    last_generation = ""
     context = ""
+    last_generation = ""
 
     while True:
         try:
@@ -57,23 +80,20 @@ def main():
             if not user_input:
                 continue
 
-            # Initial state for this interaction
-            # Note: LangGraph will merge this with existing state in the thread
-            initial_state = {"query": user_input, "context": context, "generation": "", "route_taken": [], "human_edits": [], "status": None}
-            # context += "\n[USER MESSAGE]: " + user_input
-            # Run the graph and stream outputs for intermediate state logging
-            final_state = {}
-            for update in app.stream(initial_state, config=config, stream_mode="updates"):
-                for node_name, node_update in update.items():
-                    # Merge updates into local final_state view for logging
-                    final_state.update(node_update)
-                    orchestrator_logger.log_state(node_name, final_state)
+            # Interact with the graph
+            initial_state = {
+                "query": user_input, 
+                "context": context, 
+                "generation": "", 
+                "route_taken": [], 
+                "human_edits": [], 
+                "status": None
+            }
+            
+            final_state = run_interaction(app, initial_state, config, orchestrator_logger)
 
-            # Display the generation if available
+            # Process final results
             if "generation" in final_state and final_state["generation"]:
-                # If generation is a JSON (from decompose), we might want to show it nicely
-                # or just print it if it's the final answer.
-                # In nodes.py, decompose sets generation to JSON, generation node sets it to the answer.
                 last_generation = final_state["generation"]
                 print(f"\n[Assistant]: {last_generation}")
                 print(f"\n[Context] in state: {final_state['context']}")

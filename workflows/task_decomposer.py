@@ -1,4 +1,5 @@
 import os
+from typing import Literal, Union
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
@@ -19,10 +20,27 @@ def create_graph(logger: OrchestratorLogger = None):
     workflow.add_node("decompose_query", node_handler.decompose_query)
     workflow.add_node("generation", node_handler.generation)
     workflow.add_node("more_info", node_handler.ask_more_info)
+    workflow.add_node("human_approval", node_handler.human_approval)
 
     # Add edges
     # Standard edges
-    workflow.add_edge("decompose_query", "generation")
+    workflow.add_edge("decompose_query", "human_approval")
+    
+    # Conditional edge for human approval
+    def route_human_approval(state: GraphState) -> Literal["generation", "decompose_query"]:
+        if state["status"] == "human-edit_yes":
+            return "generation"
+        return "decompose_query"
+
+    workflow.add_conditional_edges(
+        "human_approval",
+        route_human_approval,
+        {
+            "generation": "generation",
+            "decompose_query": "decompose_query"
+        }
+    )
+    
     workflow.add_edge("generation", END)
     workflow.add_edge("more_info", END)
 
