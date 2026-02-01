@@ -14,6 +14,7 @@ class GraphState(TypedDict):
     query:str
     context:str
     generation:str
+    tasks:List[str]   
     route_taken:List[str]
     human_edits:List[str]
-    status:Literal["human-edit_no","human-edit_yes","error",None]
+    status:Literal["plan_ready","human-edit_no","human-edit_yes","error",None]

@@ -28,7 +28,7 @@ def create_graph(logger: OrchestratorLogger = None):
     
     # Conditional edge for human approval
     def route_human_approval(state: GraphState) -> Literal["generation", "decompose_query"]:
-        if state["status"] == "human-edit_yes":
+        if state["status"] == "plan_ready":
             return "generation"
         return "decompose_query"
 

@@ -8,6 +8,8 @@ from langchain_ollama import ChatOllama
 from langchain_core.documents import Document
 from pydantic import BaseModel, Field
 from langchain_core.output_parsers import StrOutputParser
+from langchain.agents import create_agent
+from tools.file_tools import create_file, delete_file, modify_file, rename_file, move_file, list_files
 import os
 
 
@@ -23,6 +25,7 @@ class OllamaClient(BaseSettings):
     router_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
     decompose_llm: str = Field(default_factory=lambda: os.getenv("DECOMPOSE_LLM", 'gpt-oss:20b'))
     generation_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
+    dynamic_agent_llm: str = Field(default_factory=lambda: os.getenv("DYNAMIC_AGENT_LLM", 'llama3.1:8b'))
     
     def __init__(self, **values):
         super().__init__(**values)
@@ -187,3 +190,39 @@ class OllamaClient(BaseSettings):
         )
 
         return answer
+
+    def dynamic_agent_llm_f(self, context:str, objective:str, task:str)-> str:
+        dynamic_agent_llm = ChatOllama(
+            model=self.dynamic_agent_llm,
+            temperature=0,
+        )
+        
+        tools = [create_file, delete_file, modify_file, rename_file, move_file, list_files]
+
+        system_prompt = (
+            "You are a versatile AI agent that dynamically adapts its capabilities and expertise based on the provided mission parameters.\n"
+            f"Context: {context}\n"
+            f"Overall Objective: {objective}\n\n"
+            "Your goal is to execute the assigned task provided in the user message. "
+            "You have access to file modification tools. Use them if necessary to fulfill the task. "
+            "Provide a concise, professional, and accurate response once the task is complete."
+        )
+
+        # create_agent returns a CompiledStateGraph
+        agent = create_agent(
+            model=dynamic_agent_llm,
+            tools=tools,
+            system_prompt=system_prompt
+        )
+
+        # Invoke the agent with the task
+        result = agent.invoke({"messages": [("user", task)]})
+
+        # The result typically contains a list of messages; we want the last AIMessage content
+        if "messages" in result and result["messages"]:
+            last_msg = result["messages"][-1]
+            if isinstance(last_msg, AIMessage):
+                return last_msg.content
+            return str(last_msg)
+        
+        return str(result)

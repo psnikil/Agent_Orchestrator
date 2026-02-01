@@ -24,6 +24,8 @@ class Nodes:
             human_edit=human_edit, 
             previous_generation=previous_gen
         )
+
+        state["tasks"] = decompose.subtasks
         
         state["generation"] = json.dumps(decompose.model_dump())
         state["status"] = None
@@ -76,7 +78,7 @@ class Nodes:
         human_input = interrupt("Is this plan okay? (Type 'yes' to proceed, or provide edits)")
         
         if human_input.lower() == 'yes':
-            state["status"] = "human-edit_yes"
+            state["status"] = "plan_ready"
         else:
             state["status"] = "human-edit_no"
             state["human_edits"].append(human_input)
