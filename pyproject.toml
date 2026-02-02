@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.13"
 python-platform = "sys.platform"
 dependencies = [
+    "ddgs>=9.10.0",
+    "duckduckgo-search>=8.1.1",
     "grandalf>=0.8",
     "ipykernel>=7.1.0",
     "langchain>=1.2.7",
@@ -18,6 +20,7 @@ dependencies = [
     "pydantic>=2.12.5",
     "pydantic-settings>=2.12.0",
     "python-dotenv>=1.2.1",
+    "tavily-python>=0.7.21",
 ]
 
 [dependency-groups]

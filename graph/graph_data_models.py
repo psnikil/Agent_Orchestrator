@@ -1,4 +1,5 @@
 from typing import List, TypedDict,Literal
+from services.ollama_data_models import OrchDecompose
 
 
 class GraphState(TypedDict):
@@ -14,7 +15,7 @@ class GraphState(TypedDict):
     query:str
     context:str
     generation:str
-    tasks:List[str]   
+    agent_data:OrchDecompose   
     route_taken:List[str]
     human_edits:List[str]
     status:Literal["plan_ready","human-edit_no","human-edit_yes","error",None]

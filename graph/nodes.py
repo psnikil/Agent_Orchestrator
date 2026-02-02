@@ -25,7 +25,7 @@ class Nodes:
             previous_generation=previous_gen
         )
 
-        state["tasks"] = decompose.subtasks
+        state["agent_data"] = decompose
         
         state["generation"] = json.dumps(decompose.model_dump())
         state["status"] = None

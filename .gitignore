@@ -6,3 +6,4 @@ log_data
 __pycache__
 pyrefly.toml
 tests
+data

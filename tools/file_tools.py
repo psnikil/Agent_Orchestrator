@@ -4,13 +4,13 @@ from typing import Optional, Literal
 from langchain.tools import tool
 
 @tool
-def create_file(file_path: str, content: Optional[str] = "") -> str:
+def create_file(file_path: str, content: str) -> str:
     """
-    Creates a new file. If no directory is specified in the file_path, it defaults to './data'.
+    Creates a new file with the specified content. If no directory is specified in the file_path, it defaults to './data'.
 
     Args:
         file_path (str): The path or filename where the file should be created.
-        content (Optional[str]): The initial content to write to the file. Defaults to an empty string.
+        content (str): The initial content to write to the file.
 
     Returns:
         str: A message indicating success or the error encountered.
@@ -123,7 +123,7 @@ def move_file(source_path: str, destination_path: str) -> str:
 @tool
 def list_files(directory_path: str = ".") -> str:
     """
-    Lists all files and directories in the specified path.
+    Lists all files and directories in the specified path.The default path is './data for data files and ./ for all files in workspace'.
 
     Args:
         directory_path (str): The path to list contents of. Defaults to the current directory ('.').
