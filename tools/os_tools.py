@@ -1,3 +1,4 @@
+"""Tools for operating system-level interactions such as launching applications, opening web browsers, searching files, and capturing screenshots."""
 import os
 import subprocess
 import shutil

@@ -1,9 +1,11 @@
 import json
 from typing import Dict, Any, Literal
-from graph.graph_data_models import GraphState
+from graph.graph_data_models import GraphState, ReActState
 from services.ollama_data_models import OrchDecompose
 from services.ollama_client import OllamaClient
+from langchain_core.messages import SystemMessage, BaseMessage
 import logging
+from langchain_core.runnables import RunnableConfig
 
 logger = logging.getLogger("graph.nodes")
 
@@ -86,3 +88,29 @@ class Nodes:
         logger.info(f"--- HUMAN APPROVAL STATUS: {state['status']} ---")
         logger.info("--- EXITING NODE: human_approval ---")
         return state
+
+
+    def react_agent_node(self, state: ReActState, config: RunnableConfig) -> Dict[str, Any]:
+
+        """
+        Node for the ReAct agent to call the model.
+        """
+        logger.info("--- ENTERING NODE: react_agent_node ---")
+        llm = config.get("configurable", {}).get("llm")
+        system_prompt = config.get("configurable", {}).get("system_prompt")
+        
+        if not llm:
+            raise ValueError("LLM not found in config. Ensure it's passed via configurable.")
+
+        messages = state["messages"]
+        if system_prompt:
+            # Prepend custom system prompt if provided
+            messages = [SystemMessage(content=system_prompt)] + messages
+        
+        response = llm.invoke(messages)
+        
+        logger.info("--- EXITING NODE: react_agent_node ---")
+        return {
+            "messages": [response],
+            "iterations": state.get("iterations", 0) + 1
+        }

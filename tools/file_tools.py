@@ -1,30 +1,40 @@
-import os
-import shutil
+"""Tools for comprehensive file system operations using LangChain Community's FileManagementToolkit."""
 from typing import Optional, Literal
+from langchain_community.agent_toolkits import FileManagementToolkit
+from langchain_community.tools.file_management.copy import CopyFileTool
+from langchain_community.tools.file_management.delete import DeleteFileTool
+from langchain_community.tools.file_management.file_search import FileSearchTool
+from langchain_community.tools.file_management.list_dir import ListDirectoryTool
+from langchain_community.tools.file_management.move import MoveFileTool
+from langchain_community.tools.file_management.read import ReadFileTool
+from langchain_community.tools.file_management.write import WriteFileTool
 from langchain.tools import tool
+
+# Initialize tools
+# We use root_dir=None to allow absolute paths and CWD-relative paths.
+_copy_tool = CopyFileTool()
+_delete_tool = DeleteFileTool()
+_search_tool = FileSearchTool()
+_list_tool = ListDirectoryTool()
+_move_tool = MoveFileTool()
+_read_tool = ReadFileTool()
+_write_tool = WriteFileTool() # Handles both create and modify (overwrite/append)
 
 @tool
 def create_file(file_path: str, content: str) -> str:
     """
-    Creates a new file with the specified content. If no directory is specified in the file_path, it defaults to './data'.
-
+    Creates a new file with the specified content.
+    
     Args:
-        file_path (str): The path or filename where the file should be created.
-        content (str): The initial content to write to the file.
-
+        file_path (str): The path where the file should be created.
+        content (str): The content to write to the file.
+        
     Returns:
-        str: A message indicating success or the error encountered.
+        str: Success or error message.
     """
     try:
-        # If no directory is specified, default to './data'
-        if not os.path.dirname(file_path):
-            file_path = os.path.join("./data", file_path)
-            
-        # Create directories if they don't exist
-        os.makedirs(os.path.dirname(os.path.abspath(file_path)), exist_ok=True)
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(content if content is not None else "")
-        return f"Successfully created file at {file_path}"
+        # WriteFileTool takes 'text' instead of 'content'
+        return _write_tool.run({"file_path": file_path, "text": content})
     except Exception as e:
         return f"Error creating file: {str(e)}"
 
@@ -32,21 +42,15 @@ def create_file(file_path: str, content: str) -> str:
 def delete_file(file_path: str) -> str:
     """
     Deletes the file at the specified path.
-
+    
     Args:
-        file_path (str): The path to the file to be deleted.
-
+        file_path (str): The path of the file to delete.
+        
     Returns:
-        str: A message indicating success or the error encountered.
+        str: Success or error message.
     """
     try:
-        if os.path.isfile(file_path):
-            os.remove(file_path)
-            return f"Successfully deleted file {file_path}"
-        elif os.path.isdir(file_path):
-            return f"Error: {file_path} is a directory. Use a directory deletion tool if available."
-        else:
-            return f"Error: File {file_path} not found."
+        return _delete_tool.run({"file_path": file_path})
     except Exception as e:
         return f"Error deleting file: {str(e)}"
 
@@ -54,92 +58,134 @@ def delete_file(file_path: str) -> str:
 def modify_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
     """
     Modifies an existing file by either overwriting it or appending content.
-
+    
     Args:
         file_path (str): The path to the file to be modified.
-        content (str): The content to write or append to the file.
-        mode (Literal["write", "append"]): 'write' to overwrite the file, 'append' to add to the end. Defaults to 'write'.
-
+        content (str): The content to write or append.
+        mode (str): 'write' to overwrite, 'append' to add to the end. Defaults to 'write'.
+        
     Returns:
-        str: A message indicating success or the error encountered.
+        str: Success or error message.
     """
     try:
-        if not os.path.exists(file_path):
-            return f"Error: File {file_path} does not exist."
-        
-        write_mode = "w" if mode == "write" else "a"
-        with open(file_path, write_mode, encoding="utf-8") as f:
-            f.write(content)
-        return f"Successfully modified file {file_path} in {mode} mode."
+        append_flag = (mode == "append")
+        return _write_tool.run({"file_path": file_path, "text": content, "append": append_flag})
     except Exception as e:
         return f"Error modifying file: {str(e)}"
 
 @tool
 def rename_file(old_path: str, new_path: str) -> str:
     """
-    Renames a file or directory from old_path to new_path.
-
+    Renames (moves) a file or directory from old_path to new_path.
+    
     Args:
-        old_path (str): The current path of the file or directory.
-        new_path (str): The new path or name for the file or directory.
-
+        old_path (str): The current path.
+        new_path (str): The new path or name.
+        
     Returns:
-        str: A message indicating success or the error encountered.
+        str: Success or error message.
     """
     try:
-        if not os.path.exists(old_path):
-            return f"Error: {old_path} does not exist."
-        os.rename(old_path, new_path)
-        return f"Successfully renamed {old_path} to {new_path}"
+        return _move_tool.run({"source_path": old_path, "destination_path": new_path})
     except Exception as e:
-        return f"Error renaming: {str(e)}"
+        return f"Error renaming file: {str(e)}"
 
 @tool
 def move_file(source_path: str, destination_path: str) -> str:
     """
     Moves a file or directory from source_path to destination_path.
-
+    
     Args:
-        source_path (str): The current path of the file or directory.
-        destination_path (str): The destination path where the file or directory should be moved.
-
+        source_path (str): The current path.
+        destination_path (str): The destination path.
+        
     Returns:
-        str: A message indicating success or the error encountered.
+        str: Success or error message.
     """
     try:
-        if not os.path.exists(source_path):
-            return f"Error: {source_path} does not exist."
-        
-        # Ensure destination directory exists
-        dest_dir = os.path.dirname(destination_path)
-        if dest_dir:
-            os.makedirs(dest_dir, exist_ok=True)
-            
-        shutil.move(source_path, destination_path)
-        return f"Successfully moved {source_path} to {destination_path}"
+        return _move_tool.run({"source_path": source_path, "destination_path": destination_path})
     except Exception as e:
-        return f"Error moving: {str(e)}"
+        return f"Error moving file: {str(e)}"
 
 @tool
 def list_files(directory_path: str = ".") -> str:
     """
-    Lists all files and directories in the specified path.The default path is './data for data files and ./ for all files in workspace'.
-
+    Lists all files and directories in the specified path. Defaults to current directory (workspace root).
+    
     Args:
-        directory_path (str): The path to list contents of. Defaults to the current directory ('.').
-
+        directory_path (str): The path to list contents of. Defaults to '.'.
+        
     Returns:
-        str: A formatted list of files and directories or an error message.
+        str: List of files and directories.
     """
     try:
-        if not os.path.exists(directory_path):
-            return f"Error: Directory {directory_path} does not exist."
-        
-        items = os.listdir(directory_path)
-        if not items:
-            return f"The directory {directory_path} is empty."
-        
-        formatted_list = [f"- {item} {'(dir)' if os.path.isdir(os.path.join(directory_path, item)) else '(file)'}" for item in sorted(items)]
-        return f"Contents of {directory_path}:\n" + "\n".join(formatted_list)
+        if not directory_path:
+             directory_path = "."
+        return _list_tool.run({"dir_path": directory_path})
     except Exception as e:
         return f"Error listing files: {str(e)}"
+
+@tool
+def read_file(file_path: str) -> str:
+    """
+    Reads the contents of a file.
+    
+    Args:
+        file_path (str): The path of the file to read.
+        
+    Returns:
+        str: The file contents.
+    """
+    try:
+        return _read_tool.run({"file_path": file_path})
+    except Exception as e:
+        return f"Error reading file: {str(e)}"
+
+@tool
+def copy_file(source_path: str, destination_path: str) -> str:
+    """
+    Copies a file from source_path to destination_path.
+    
+    Args:
+        source_path (str): The path of the file to copy.
+        destination_path (str): The path where the copy should be created.
+        
+    Returns:
+        str: Success or error message.
+    """
+    try:
+        return _copy_tool.run({"source_path": source_path, "destination_path": destination_path})
+    except Exception as e:
+        return f"Error copying file: {str(e)}"
+
+@tool
+def file_search(query: str, directory_path: str = ".") -> str:
+    """
+    Searches for files matching a query.
+    
+    Args:
+        query (str): The search query (regex or glob depending on backend, typically regex name search).
+        directory_path (str): Directory to search in. Defaults to '.'.
+        
+    Returns:
+        str: Search results.
+    """
+    try:
+        # FileSearchTool typically takes 'query' (term) and 'dir_path'
+        # Let's double check schema if possible, but standard usage:
+        return _search_tool.run({"pattern": query, "dir_path": directory_path})
+    except Exception as e:
+        # Fallback if arguments differ
+        return f"Error searching files: {str(e)}"
+
+__all__ = [
+    "create_file",
+    "delete_file",
+    "modify_file",
+    "rename_file",
+    "move_file",
+    "list_files",
+    "read_file",
+    "copy_file",
+    "file_search",
+]

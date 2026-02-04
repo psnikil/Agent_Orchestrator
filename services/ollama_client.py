@@ -1,12 +1,11 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings
-from typing import Literal, List
-from langchain_core.messages import SystemMessage, HumanMessage,AIMessage
+from typing import Literal, List, Any, Optional, Union, Dict
+
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
 from langchain_ollama import ChatOllama
 from langchain_core.documents import Document
-from pydantic import BaseModel, Field
 from langchain_core.output_parsers import StrOutputParser
 from langchain.agents import create_agent
 from tools.file_tools import create_file, delete_file, modify_file, rename_file, move_file, list_files
@@ -22,6 +21,7 @@ load_dotenv()
 from services.ollama_data_models import OrchRouteQuery, OrchDecompose
 
 class OllamaClient(BaseSettings):
+
     router_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
     decompose_llm: str = Field(default_factory=lambda: os.getenv("DECOMPOSE_LLM", 'gpt-oss:20b'))
     generation_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
@@ -31,7 +31,7 @@ class OllamaClient(BaseSettings):
         super().__init__(**values)
         
     # Function for the orchestrator router
-    def orch_router_llm_f(self,query: str)-> OrchRouteQuery:
+    def orch_router_llm_f(self,query: str)-> Union[OrchRouteQuery, Dict[str, Any]]:
         router_llm = ChatOllama(
                 model=self.router_llm,
                 temperature=0,
@@ -87,7 +87,8 @@ class OllamaClient(BaseSettings):
 
         return route
 
-    def orch_decompose_llm_f(self, query: str, human_edit: str | None = None, previous_generation: str | None = None) -> OrchDecompose:
+    def orch_decompose_llm_f(self, query: str, human_edit: str | None = None, previous_generation: str | None = None) -> Union[OrchDecompose, Dict[str, Any]]:
+
         decompose_llm = ChatOllama(
             model=self.decompose_llm,
             temperature=0,
@@ -226,3 +227,43 @@ class OllamaClient(BaseSettings):
             return str(last_msg)
         
         return str(result)
+
+    def react_agent_llm_f(self, context: str, task: str, previous_tasks: Optional[List[str]] = None, tasks_completed: Optional[List[str]] = None, **kwargs) -> Any:
+
+        """
+        Creates an Ollama model instance for the ReAct agent with a specialized system prompt.
+        
+        Args:
+            context: The overall mission context.
+            task: The current task to execute.
+            previous_tasks: List of tasks previously attempted.
+            tasks_completed: List of tasks successfully finished.
+            **kwargs: Additional context or configuration.
+            
+        Returns:
+            Any: A configured runnable instance.
+        """
+        # Placeholder system prompt as requested
+        system_prompt = (
+            "You are a specialized ReAct agent. You solve tasks by thinking step-by-step and using tools.\n"
+            f"Context: {context}\n"
+            f"Current Task: {task}\n"
+            f"Previous Tasks: {previous_tasks if previous_tasks else 'None'}\n"
+            f"Tasks Completed: {tasks_completed if tasks_completed else 'None'}\n"
+        )
+        
+        # Adding any additional kwargs to the system prompt for better visibility
+        if kwargs:
+            system_prompt += "\nAdditional Context:\n"
+            for key, value in kwargs.items():
+                system_prompt += f"{key}: {value}\n"
+        
+        llm = ChatOllama(
+            model=self.dynamic_agent_llm,
+            temperature=0,
+        )
+        
+        # We return the LLM; the binding of the system prompt happens in the agent creation
+        return llm.bind(system_prompt=system_prompt)
+
+

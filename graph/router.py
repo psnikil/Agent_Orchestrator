@@ -1,14 +1,17 @@
-from typing import Dict, Any, Literal
-from graph.graph_data_models import GraphState
+from typing import Dict, Any, Literal, Optional
+
+from graph.graph_data_models import GraphState, ReActState
 from services.ollama_data_models import OrchDecompose
 from services.ollama_client import OllamaClient
 import logging
+
 from utils.logger import OrchestratorLogger
 
 logger = logging.getLogger("graph.router")
 
 class Router:
-    def __init__(self, logger: OrchestratorLogger = None):
+    def __init__(self, logger: Optional[OrchestratorLogger] = None):
+
         self.ollama_client = OllamaClient()
         self.orchestrator_logger = logger
 
@@ -30,3 +33,22 @@ class Router:
             
         logger.info(f"--- ROUTER DECISION: {route.route} ---")
         return route.route
+
+    def react_agent_router(self, state: ReActState) -> Literal["tools", "__end__"]:
+        """
+        Conditional router for the ReAct agent.
+        """
+        logger.info("--- ENTERING ROUTER: react_agent_router ---")
+        messages = state["messages"]
+        last_message = messages[-1]
+        
+        if state.get("iterations", 0) >= state.get("max_iterations", 10):
+            logger.info("--- ROUTER DECISION: max iterations reached ---")
+            return "__end__"
+            
+        if hasattr(last_message, "tool_calls") and last_message.tool_calls:
+            logger.info("--- ROUTER DECISION: tools ---")
+            return "tools"
+            
+        logger.info("--- ROUTER DECISION: end ---")
+        return "__end__"
