@@ -20,52 +20,47 @@ _move_tool = MoveFileTool()
 _read_tool = ReadFileTool()
 _write_tool = WriteFileTool() # Handles both create and modify (overwrite/append)
 
-@tool
+tool(parse_docstring=True)
 def create_file(file_path: str, content: str) -> str:
-    """
-    Creates a new file with the specified content.
-    
+    """Creates a new file with the specified content.
+
     Args:
-        file_path (str): The path where the file should be created.
-        content (str): The content to write to the file.
-        
+        file_path: The path where the file should be created.
+        content: The content to write to the file.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
-        # WriteFileTool takes 'text' instead of 'content'
         return _write_tool.run({"file_path": file_path, "text": content})
     except Exception as e:
         return f"Error creating file: {str(e)}"
-
-@tool
+@tool(parse_docstring = True)
 def delete_file(file_path: str) -> str:
-    """
-    Deletes the file at the specified path.
+    """Deletes the file at the specified path.
     
     Args:
-        file_path (str): The path of the file to delete.
-        
+        file_path: The path of the file to delete.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
         return _delete_tool.run({"file_path": file_path})
     except Exception as e:
         return f"Error deleting file: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def modify_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
-    """
-    Modifies an existing file by either overwriting it or appending content.
+    """Modifies an existing file by either overwriting it or appending content.
     
     Args:
-        file_path (str): The path to the file to be modified.
-        content (str): The content to write or append.
-        mode (str): 'write' to overwrite, 'append' to add to the end. Defaults to 'write'.
-        
+        file_path: The path to the file to be modified.
+        content: The content to write or append.
+        mode: 'write' to overwrite, 'append' to add to the end. Defaults to 'write'.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
         append_flag = (mode == "append")
@@ -73,102 +68,96 @@ def modify_file(file_path: str, content: str, mode: Literal["write", "append"] =
     except Exception as e:
         return f"Error modifying file: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def rename_file(old_path: str, new_path: str) -> str:
-    """
-    Renames (moves) a file or directory from old_path to new_path.
+    """Renames (moves) a file or directory from old_path to new_path.
     
     Args:
-        old_path (str): The current path.
-        new_path (str): The new path or name.
-        
+        old_path: The current path.
+        new_path: The new path or name.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
         return _move_tool.run({"source_path": old_path, "destination_path": new_path})
     except Exception as e:
         return f"Error renaming file: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def move_file(source_path: str, destination_path: str) -> str:
-    """
-    Moves a file or directory from source_path to destination_path.
+    """Moves a file or directory from source_path to destination_path.
     
     Args:
-        source_path (str): The current path.
-        destination_path (str): The destination path.
-        
+        source_path: The current path.
+        destination_path: The destination path.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
         return _move_tool.run({"source_path": source_path, "destination_path": destination_path})
     except Exception as e:
         return f"Error moving file: {str(e)}"
 
-@tool
-def list_files(directory_path: str = ".") -> str:
-    """
-    Lists all files and directories in the specified path. Defaults to current directory (workspace root).
+@tool(parse_docstring = True)
+def list_files(directory_path: str = "./") -> str:
+    """Lists all files and directories in the specified path. Defaults to current directory (workspace root).
     
     Args:
-        directory_path (str): The path to list contents of. Defaults to '.'.
-        
+        directory_path: The path to list contents of. Defaults to '.'.
+
     Returns:
-        str: List of files and directories.
+        List of files and directories.
     """
     try:
         if not directory_path:
-             directory_path = "."
+             directory_path = "./"
         return _list_tool.run({"dir_path": directory_path})
     except Exception as e:
         return f"Error listing files: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def read_file(file_path: str) -> str:
-    """
-    Reads the contents of a file.
+    """Reads the contents of a file.
     
     Args:
-        file_path (str): The path of the file to read.
-        
+        file_path: The path of the file to read.
+
     Returns:
-        str: The file contents.
+        The file contents.
     """
     try:
         return _read_tool.run({"file_path": file_path})
     except Exception as e:
         return f"Error reading file: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def copy_file(source_path: str, destination_path: str) -> str:
-    """
-    Copies a file from source_path to destination_path.
+    """Copies a file from source_path to destination_path.
     
     Args:
-        source_path (str): The path of the file to copy.
-        destination_path (str): The path where the copy should be created.
-        
+        source_path: The path of the file to copy.
+        destination_path: The path where the copy should be created.
+
     Returns:
-        str: Success or error message.
+        Success or error message.
     """
     try:
         return _copy_tool.run({"source_path": source_path, "destination_path": destination_path})
     except Exception as e:
         return f"Error copying file: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def file_search(query: str, directory_path: str = ".") -> str:
-    """
-    Searches for files matching a query.
+    """Searches for files matching a query.
     
     Args:
-        query (str): The search query (regex or glob depending on backend, typically regex name search).
-        directory_path (str): Directory to search in. Defaults to '.'.
-        
+        query: The search query (regex or glob depending on backend, typically regex name search).
+        directory_path: Directory to search in. Defaults to '.'.
+
     Returns:
-        str: Search results.
+        Search results.
     """
     try:
         # FileSearchTool typically takes 'query' (term) and 'dir_path'

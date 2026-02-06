@@ -5,16 +5,15 @@ from langchain.tools import tool
 # Instantiate the PythonREPLTool
 _python_tool = PythonREPLTool()
 
-@tool
+@tool(parse_docstring = True)
 def run_python_code(query: str) -> str:
-    """
-    Executes Python code in a REPL environment.
-    
+    """Executes Python code in a REPL environment.
+
     Args:
-        query (str): The Python code to execute.
-        
+        query: The Python code to execute.
+
     Returns:
-        str: Output of the code execution.
+        Output of the code execution.
     """
     try:
         # PythonREPLTool usually takes 'query' (the code) as valid input

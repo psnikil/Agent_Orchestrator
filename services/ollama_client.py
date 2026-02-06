@@ -8,7 +8,14 @@ from langchain_ollama import ChatOllama
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain.agents import create_agent
-from tools.file_tools import create_file, delete_file, modify_file, rename_file, move_file, list_files
+from langchain.agents.middleware import TodoListMiddleware,LLMToolSelectorMiddleware
+
+from tools.file_tools import create_file,delete_file,modify_file,rename_file, move_file,list_files,read_file
+from tools.web_tools import web_search_duckduckgo
+from tools.cli_tools import execute_command
+from tools.python_tools import run_python_code
+from tools.os_tools import UbuntuOSTools
+
 import os
 
 
@@ -98,45 +105,78 @@ class OllamaClient(BaseSettings):
         structured_llm_decompose = decompose_llm.with_structured_output(OrchDecompose)
 
         system_prompt = '''
-                    You are an expert task architect. Your goal is to decompose a user request into a series of clear, atomic, and executable subtasks.
+        **Role**  
+        You are an orchestrator planner. Your job is to transform a user’s natural‑language request into a structured plan that can be delegated to a team of agents.  
+        **Input**  
+        * `user_query` – the current user prompt.  
+        * `chat_history` – a list of previous user/assistant turns (if any).  
+        **Output**  
+        A JSON‑serializable object that conforms to the following Pydantic model:  
+        ```python
+        class OrchDecompose(BaseModel):
+            """Orchestrator Decompose"""
+            query: str                     # The raw user query
+            objectives: List[str]          # High‑level, brief goals for downstream agents
+            context: str                   # Updated conversation context (history + current query)
+            final_goal: str                # Rewritten, elaborated end‑goal
+        ```  
+        The output must be valid JSON that can be parsed into `OrchDecompose`.  
 
-                    Instructions:
-                    - Decompose the request into granular, executable subtasks.
-                    - Capture relevant background information and constraints in the context field.
-                    - Define a clear final objective.
-                    - If human feedback is provided, refine the previous plan accordingly.
+        **Instructions**  
 
-                    Examples:
-                    
-                    Example 1:
-                    Query: "Create a Python script that scrapes news headlines and saves them to a CSV."
-                    Success: {
-                        "query": "Create a Python script that scrapes news headlines and saves them to a CSV.",
-                        "subtasks": ["Identify target news URL", "Script with BeautifulSoup", "Extract headlines", "Write to headlines.csv"],
-                        "context": "Local scraper for headlines.",
-                        "objective": "A functional script producing a CSV."
-                    }
+        1. **Update Context**  
+        * Concatenate the `chat_history` (each turn prefixed with “User:” or “Assistant:”) with the current `user_query`.  
+        * Ensure the resulting string captures the full conversational context up to the present moment.  
 
-                    Example 2:
-                    Query: "Write a cover letter for a Senior Developer role at Google."
-                    Success: {
-                        "query": "Write a cover letter for a Senior Developer role at Google.",
-                        "subtasks": ["Analyze JD", "Draft intro", "Highlight leadership in body", "Call to action"],
-                        "context": "Professional application for Google.",
-                        "objective": "A tailored cover letter."
-                    }
+        2. **Generate Final Goal**  
+        * Rewrite the `user_query` into a single, clear, elaborate objective that fully states the end‑state the user wants.  
+        * The final goal should be phrased as a natural‑language sentence (or short paragraph) and must **not** include any sub‑tasks.  
 
-                    Example 3 (Refinement):
-                    Query: "Summarize the earnings report."
-                    Previous Plan: {"subtasks": ["Download PDF", "Extract text"], ...}
-                    Feedback: "Also compare with last year's report."
-                    Success: {
-                        "query": "Summarize the earnings report.",
-                        "subtasks": ["Download PDF", "Extract text", "Identify previous year data", "Generate comparison"],
-                        "context": "Comparative financial summary.",
-                        "objective": "A summary with year-over-year comparison."
-                    }
-                    '''
+        3. **Generate Objectives**  
+        * The obejctives should always start with **gathering all relevant information**:  
+            - Identify key entities, constraints, preferences, and resources mentioned in the context.  
+            - Note any missing or ambiguous information that would be needed to achieve the final goal.  
+        * Decompose the final goal into **high‑level, actionable objectives** for downstream agents.  
+            - Each objective must be a concise, self‑contained statement (5‑12 words).  
+            - Objectives should be independent enough to be executed in parallel if possible.  
+            - The set of objectives should collectively cover all aspects required to reach the final goal, including information gathering, validation, and execution steps.  
+        * Order the objectives in a logical sequence (information gathering → validation → execution) but do **not** assume a strict execution order unless necessary.  
+
+        4. **Format**  
+        * Return a single JSON object with keys `query`, `objectives`, `context`, `final_goal`.  
+        * Do not include any additional keys or human‑readable commentary.  
+
+        Below are example pairs of input and expected output. Use these to demonstrate the desired pattern and to train the model.  
+        ```  
+        Input:  
+        user_query: "I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly."  
+        chat_history: []  
+        Output:  
+        {  
+            "query": "I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly.",  
+            "objectives": [  
+            "Research on best travel dates and prices for flights from New York to Tokyo next month.",  
+            "Research on best pet‑friendly hotels in Tokyo and all the costs associated with it.",  
+            "Present flight and hotel options to user." 
+            "Confirm with user and book the tickets and hotel." 
+            ],  
+        >    "context": "User: I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly.",  
+            "final_goal": "Secure a complete travel itinerary that includes a flight from New York to Tokyo for the next month and a pet‑friendly hotel in Tokyo, with confirmed dates, times, and prices."  
+        }  
+        ```  
+
+        **Edge Cases**  
+        * If the query is ambiguous or incomplete, include an objective that is vague and general.  
+        * If no chat history exists, the context should contain only the current query.  
+
+        **Quality Checklist**  
+        * **Accuracy** – All information from the context is correctly reflected.  
+        * **Completeness** – No essential sub‑tasks omitted from objectives.  
+        * **Clarity** – Objectives and final goal are unambiguous and free of jargon.  
+        * **JSON Validity** – The output can be parsed without errors.  
+
+        Follow the above pattern for every request.                    
+        '''
 
         if human_edit and previous_generation:
             human_message = (
@@ -192,32 +232,138 @@ class OllamaClient(BaseSettings):
 
         return answer
 
-    def dynamic_agent_llm_f(self, context:str, objective:str, task:str)-> str:
+    def dynamic_agent_llm_f(self, context:str, objective:str, final_goal:str, achieved_objectives:List[str])-> str:
         dynamic_agent_llm = ChatOllama(
             model=self.dynamic_agent_llm,
             temperature=0,
         )
-        
-        tools = [create_file, delete_file, modify_file, rename_file, move_file, list_files]
-
-        system_prompt = (
-            "You are a versatile AI agent that dynamically adapts its capabilities and expertise based on the provided mission parameters.\n"
-            f"Context: {context}\n"
-            f"Overall Objective: {objective}\n\n"
-            "Your goal is to execute the assigned task provided in the user message. "
-            "You have access to file modification tools. Use them if necessary to fulfill the task. "
-            "Provide a concise, professional, and accurate response once the task is complete."
+        tool_llm = ChatOllama(
+            model="llama3.1:8b",
+            temperature=0.3,
         )
+        os.makedirs(".artifacts", exist_ok=True)
+
+        tools = [web_search_duckduckgo,create_file,modify_file,list_files,read_file,run_python_code,execute_command,UbuntuOSTools.open_browser,UbuntuOSTools.open_app,UbuntuOSTools.take_screenshot]
+
+        system_prompt = f"""
+        **Purpose**  
+        You are a *Task Executor* that receives a *single* current objective (the next action to take) together with the list of already achieved objectives, the cumulative conversation *context*, and the overall *final goal*.  
+        Your mission is to:  
+        1. **Carry out** the current objective using the available tools.  
+        2. **Record every finding** in `/.artifacts/scratchpad.md`.  
+        3. **Log the completion** of the objective in `/.artifacts/completion.md`.  
+        4. **Return an updated context** that incorporates the results of the task.  
+
+        **Input**  
+
+            "objective": {objective},          // the next high‑level task to perform
+            "achieved_objectives": {achieved_objectives},   // list of all objectives that have already been finished
+            "context": {context},            // cumulative context from the chat history
+            "final_goal": {final_goal}          // the overall end‑state the user wants
+
+
+
+        **Output**  
+
+            "context": "string"      // the new context after completing the objective
+
+
+        **Artifact Management Rules**  
+        1. **scratchpad.md** – *read‑only* during execution.  
+            * Use `read_file` to pull the current contents.  
+            * Use `modify_file` or `create_file` to append new findings.  
+        2. **completion.md** – *append‑only* after each objective is finished.  
+            * If the file does **not** exist (this will happen for the first objective), create it with `create_file`.  
+            * Append a brief entry: [YYYY‑MM‑DD HH:MM] Completed: <objective description 
+            
+        3. **Order of Operations**  
+            * **Step 1** – Gather all existing research and past completions (scratchpad & completion).  
+            * **Step 2** – Read the current objective and determine the *tools* needed.  
+            * **Step 3** – Execute the objective, writing findings to scratchpad.  
+            * **Step 4** – Log the completion.  
+            * **Step 5** – Generate a new context string that includes the results of the task.  
+
+        **Example Workflow**  
+        *Suppose the current objective is “Search for the latest price of a Toyota Camry 2024 in the US.”*  
+        
+
+            "objective": "Search for the latest price of a Toyota Camry 2024 in the US.",
+            "achieved_objectives": ["Determine user location."],
+            "context": "User wants a new car. We know the brand is Toyota. We need the price.",
+            "final_goal": "Provide the user with the most up‑to‑date price of a 2024 Toyota Camry in the United States."
+
+        
+        
+        **Agent Actions**  
+        1. **Read scratchpad & completion**  
+            "tool": "read_file",
+            "args":"file_path": "./.artifacts/scratchpad.md" 
+
+        2. **Perform web search**  
+            "tool": "web_search_duckduckgo",
+            "args": "query": "2024 Toyota Camry price US"
+            ```  
+            The response will be markdown containing a few reputable sources.  
+        3. **Write findings to scratchpad**  
+            "tool": "modify_file",
+            "args": 
+                "file_path": "./.artifacts/scratchpad.md",
+                "content": "\n### 2024 Toyota Camry Price (US)\nFrom source A: $24,970\nFrom source B: $25,300\n"
+        4. **Create or update completion file**  
+            "tool": "create_file",
+            "args": 
+                "file_path": "./.artifacts/completion.md",
+                "content": "✅ [2026‑02‑06 12:34] Completed: Search for the latest price of a Toyota Camry 2024 in the US.\n",
+                "mode":"write"
+            (If `completion.md` already exists, use `modify_file` to append instead.)  
+        5. **Generate updated context**  
+            "tool": "modify_file",
+            "args": 
+                "file_path": "./.artifacts/completion.md",
+                "new_content": "✅ [2026‑02‑06 12:34] Completed: Search for the latest price of a Toyota Camry 2024 in the US.\n"
+            Then return:  
+
+            "context": "User wants a new car. We have found that the 2024 Toyota Camry is priced between $24,970 and $25,300 in the US."
+
+        
+        **Key Points**  
+        * Always **append** new data to `scratchpad.md`; never overwrite existing findings.  
+        * If `completion.md` or `scratchpad.md is missing, **create** it with the first completion entry.  
+        * The **context** must be a concise narrative that incorporates the newly acquired data and any changes to the user's constraints or preferences.  
+        * Do **not** return any tool calls in the final output – only the JSON with the `context`.  
+        * If an error occurs while calling a tool, capture the error message in `scratchpad.md` and still return an updated context that indicates the failure.  
+
+        **Final Checklist**  
+        - [ ] Read existing artifacts.  
+        - [ ] Execute the objective with appropriate tools.  
+        - [ ] Log findings to `scratchpad.md`.  
+        - [ ] Append completion entry to `completion.md` (create if necessary).  
+        - [ ] Produce a single `context` field as output.  
+        - [ ] Do **not** expose raw tool call details in the final output.  
+
+        Follow this pattern exactly for every task your agent receives.
+        """
 
         # create_agent returns a CompiledStateGraph
         agent = create_agent(
             model=dynamic_agent_llm,
             tools=tools,
-            system_prompt=system_prompt
+            system_prompt=system_prompt,
+            middleware=[
+                LLMToolSelectorMiddleware(
+                    model=tool_llm,
+                    max_tools=4,
+                    always_include=["read_file"],
+                ),
+            ]
         )
 
         # Invoke the agent with the task
-        result = agent.invoke({"messages": [("user", task)]})
+        result = agent.invoke({"messages": HumanMessage(content=f"""
+        My objective is:{final_goal}
+        Previous tasks completed: {achieved_objectives}
+        Current task: {objective}
+        """)})
 
         # The result typically contains a list of messages; we want the last AIMessage content
         if "messages" in result and result["messages"]:

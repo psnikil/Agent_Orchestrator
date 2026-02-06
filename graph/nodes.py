@@ -6,7 +6,7 @@ from services.ollama_client import OllamaClient
 from langchain_core.messages import SystemMessage, BaseMessage
 import logging
 from langchain_core.runnables import RunnableConfig
-
+from langgraph.types import interrupt
 logger = logging.getLogger("graph.nodes")
 
 class Nodes:
@@ -58,22 +58,23 @@ class Nodes:
         return state
 
     def human_approval(self, state: GraphState) -> GraphState:
-        from langgraph.types import interrupt
+        
         logger.info("--- ENTERING NODE: human_approval ---")
         
         # Display the current decomposition
         try:
-            plan_data = json.loads(state["generation"])
+            plan_data = state['agent_data'].model_dump()
             print("\n--- Proposed Plan ---")
-            print(f"Objective: {plan_data.get('objective')}")
-            print("Subtasks:")
-            for task in plan_data.get("subtasks", []):
+            print("the keys are ", plan_data.keys())
+            print(f"Objective: {plan_data.get('final_goal')}")
+            print("Objectives:")
+            for task in plan_data.get("objectives", []):
                 print(f" - {task}")
             print(f"Context: {plan_data.get('context')}")
             print("----------------------")
         except Exception as e:
             print(f"\nError parsing plan for display: {e}")
-            print(f"Raw Plan: {state['generation']}")
+            print(f"Raw Plan: {state['agent_data']}")
 
         # Interrupt for human input
         # The value passed to resume() in the CLI will be returned here
@@ -114,3 +115,32 @@ class Nodes:
             "messages": [response],
             "iterations": state.get("iterations", 0) + 1
         }
+
+    def dynamic_agent_node(self, state: GraphState, config: RunnableConfig) -> GraphState:
+        """
+        Node for the dynamic agent to call the model.
+        """
+        logger.info("--- ENTERING NODE: dynamic_agent_node ---")
+        agent_data = state["agent_data"].model_dump()
+        objective = agent_data["objectives"]
+        achieved_objectives = agent_data["achieved_objectives"]
+        final_goal = agent_data["final_goal"]
+        agent_context = agent_data["context"]
+
+        response = self.ollama_client.dynamic_agent_llm_f(
+            context = agent_context,
+            objective=objective, 
+            achieved_objectives=achieved_objectives, 
+            final_goal=final_goal
+        )
+
+        state["generation"] = response
+        state["context"] += "\n [AI MESSAGE]: " + response
+        state["status"] = None
+
+        
+        logger.info(f"--- Agent Response: {response} ---")
+        logger.info("--- EXITING NODE: dynamic_agent_node ---")
+
+        
+        return state

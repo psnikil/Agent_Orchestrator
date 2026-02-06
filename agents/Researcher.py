@@ -23,7 +23,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-@tool
+@tool(parse_docstring = True)
 def web_research_agent(query: str, context: Optional[str] = None):
     """
     Spawns a specialized web research agent to search the web, collect ideas in a scratchpad,

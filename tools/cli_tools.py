@@ -6,16 +6,15 @@ from langchain.tools import tool
 # Instantiate the ShellTool
 _shell_tool = ShellTool()
 
-@tool
+@tool(parse_docstring = True)
 def execute_command(commands: Union[str, List[str]]) -> str:
-    """
-    Executes a shell command or a list of commands.
-    
+    """Executes a shell command or a list of commands.
+
     Args:
-        commands (Union[str, List[str]]): The command(s) to execute.
-        
-    Returns:
-        str: Output of the command.
+        commands: The command(s) to execute.
+
+    Returns: 
+        Output of the command.
     """
     try:
         # ShellTool expects 'commands' in input dict

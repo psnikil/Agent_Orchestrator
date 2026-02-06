@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 python-platform = "sys.platform"
 dependencies = [
+    "beautifulsoup4>=4.14.3",
     "ddgs>=9.10.0",
     "duckduckgo-search>=8.1.1",
     "grandalf>=0.8",
@@ -17,6 +18,7 @@ dependencies = [
     "langchain-ollama>=1.0.1",
     "langchain-openai>=1.1.7",
     "langgraph>=1.0.7",
+    "matplotlib>=3.10.8",
     "openai>=2.16.0",
     "pydantic>=2.12.5",
     "pydantic-settings>=2.12.0",

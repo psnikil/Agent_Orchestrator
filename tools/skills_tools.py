@@ -7,13 +7,12 @@ from langchain.tools import tool
 
 SKILLS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "skills"))
 
-@tool
+@tool(parse_docstring = True)
 def list_skills() -> str:
-    """
-    Lists all available skills in the skills directory.
-    
+    """Lists all available skills in the skills directory.
+
     Returns:
-        str: A formatted list of available skills or a message if none are found.
+        A formatted list of available skills or a message if none are found.
     """
     try:
         if not os.path.exists(SKILLS_DIR):
@@ -27,16 +26,15 @@ def list_skills() -> str:
     except Exception as e:
         return f"Error listing skills: {str(e)}"
 
-@tool
+@tool(parse_docstring = True)
 def run_skill(skill_name: str, args: Optional[List[str]] = None) -> str:
-    """
-    Executes a specific skill from the skills directory.
+    """Executes a specific skill from the skills directory.
     Each skill should have a 'main.py' or 'run.py' entry point.
-    
+
     Args:
         skill_name: The name of the skill to run (the folder name).
         args: Optional list of arguments to pass to the skill.
-        
+
     Returns:
         The output of the skill execution or an error message.
     """

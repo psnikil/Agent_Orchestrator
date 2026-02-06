@@ -6,21 +6,18 @@ from typing import Optional, List
 from langchain.tools import tool
 
 class UbuntuOSTools:
-    """
-    Tools for interacting with a Ubuntu/Linux operating system.
-    """
+    """Tools for interacting with a Ubuntu/Linux operating system."""
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def open_browser(url: str) -> str:
-        """
-        Opens a URL in the default web browser on a Ubuntu system.
+        """Opens a URL in the default web browser on a Ubuntu system.
 
         Args:
-            url (str): The URL to open (e.g., 'https://www.google.com').
+            url: The URL to open (e.g., 'https://www.google.com').
 
         Returns:
-            str: A message indicating if the browser was successfully opened or an error occurred.
+            A message indicating if the browser was successfully opened or an error occurred.
         
         Usage:
             Use this tool when the user wants to view a specific website or when research requires 
@@ -33,17 +30,16 @@ class UbuntuOSTools:
             return f"Error opening browser: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def open_app(app_name: str) -> str:
-        """
-        Launches an application by name on a Ubuntu system.
+        """Launches an application by name on a Ubuntu system.
 
         Args:
-            app_name (str): The command or name of the application to launch (e.g., 'gedit', 'calc').
+            app_name: The command or name of the application to launch (e.g., 'gedit', 'calc').
 
         Returns:
-            str: A message indicating if the application was successfully launched or an error occurred.
-        
+            A message indicating if the application was successfully launched or an error occurred.
+
         Usage:
             Use this tool when the user needs to open a specific desktop application.
         """
@@ -54,17 +50,16 @@ class UbuntuOSTools:
             return f"Error launching app '{app_name}': {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def take_screenshot(filename: str = "screenshot.png") -> str:
-        """
-        Captures a screenshot of the entire screen on a Ubuntu system.
+        """Captures a screenshot of the entire screen on a Ubuntu system.
 
         Args:
-            filename (str): The name of the file to save the screenshot as. Defaults to 'screenshot.png'.
+            filename: The name of the file to save the screenshot as. Defaults to 'screenshot.png'.
 
         Returns:
-            str: A message indicating the path where the screenshot was saved or an error message.
-        
+            A message indicating the path where the screenshot was saved or an error message.
+
         Usage:
             Use this tool when the user wants to capture the current state of their desktop or 
             when an agent needs to "see" what's on the screen.
@@ -78,18 +73,17 @@ class UbuntuOSTools:
             return f"Error taking screenshot: {str(e)}. Ensure 'imagemagick' is installed."
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def search_files(pattern: str, search_path: str = ".") -> str:
-        """
-        Searches for files matching a pattern within a directory tree on Ubuntu.
+        """Searches for files matching a pattern within a directory tree on Ubuntu.
 
         Args:
-            pattern (str): The filename pattern to search for (e.g., '*.pdf', 'budget*').
-            search_path (str): The directory to start the search from. Defaults to current directory.
+            pattern: The filename pattern to search for (e.g., '*.pdf', 'budget*').
+            search_path: The directory to start the search from. Defaults to current directory.
 
         Returns:
-            str: A list of matching files or an error message.
-        
+            A list of matching files or an error message.
+
         Usage:
             Use this tool when you need to find the location of a specific file or 
             files of a certain type in the filesystem.
@@ -105,18 +99,17 @@ class UbuntuOSTools:
             return f"Error searching files: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def download_file(url: str, save_path: str) -> str:
-        """
-        Downloads a file from a URL to a specified path on Ubuntu.
+        """Downloads a file from a URL to a specified path on Ubuntu.
 
         Args:
-            url (str): The URL of the file to download.
-            save_path (str): The local path where the file should be saved.
+            url: The URL of the file to download.
+            save_path: The local path where the file should be saved.
 
         Returns:
-            str: A message indicating if the download was successful.
-        
+            A message indicating if the download was successful.
+
         Usage:
             Use this tool to fetch images, documents, or other resources from the web.
         """
@@ -130,21 +123,18 @@ class UbuntuOSTools:
 
 
 class WindowsOSTools:
-    """
-    Tools for interacting with a Windows operating system.
-    """
+    """Tools for interacting with a Windows operating system."""
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def open_browser(url: str) -> str:
-        """
-        Opens a URL in the default web browser on a Windows system.
+        """Opens a URL in the default web browser on a Windows system.
 
         Args:
-            url (str): The URL to open.
+            url: The URL to open.
 
         Returns:
-            str: Success or error message.
+            Success or error message.
         """
         try:
             os.startfile(url)
@@ -153,16 +143,15 @@ class WindowsOSTools:
             return f"Error opening browser on Windows: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def open_app(app_name: str) -> str:
-        """
-        Launches an application on Windows.
+        """Launches an application on Windows.
 
         Args:
-            app_name (str): The name of the application or executable (e.g., 'notepad', 'calc').
+            app_name: The name of the application or executable (e.g., 'notepad', 'calc').
 
         Returns:
-            str: Success or error message.
+            Success or error message.
         """
         try:
             subprocess.Popen(['start', app_name], shell=True)
@@ -171,16 +160,15 @@ class WindowsOSTools:
             return f"Error launching app '{app_name}' on Windows: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def take_screenshot(filename: str = "screenshot.png") -> str:
-        """
-        Captures a screenshot on Windows using PowerShell.
+        """Captures a screenshot on Windows using PowerShell.
 
         Args:
-            filename (str): The name of the file to save.
+            filename: The name of the file to save.
 
         Returns:
-            str: Path to the saved screenshot or error message.
+            Path to the saved screenshot or error message.
         """
         try:
             ps_script = f"""
@@ -200,17 +188,16 @@ class WindowsOSTools:
             return f"Error taking screenshot on Windows: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def search_files(pattern: str, search_path: str = ".") -> str:
-        """
-        Searches for files matching a pattern on Windows using PowerShell.
+        """Searches for files matching a pattern on Windows using PowerShell.
 
         Args:
-            pattern (str): The filename pattern (e.g., '*.txt').
-            search_path (str): The directory to search in.
+            pattern: The filename pattern (e.g., '*.txt').
+            search_path: The directory to search in.
 
         Returns:
-            str: List of matching files.
+            List of matching files.
         """
         try:
             ps_cmd = f"Get-ChildItem -Path '{search_path}' -Filter '{pattern}' -Recurse | Select-Object -ExpandProperty FullName"
@@ -223,17 +210,16 @@ class WindowsOSTools:
             return f"Error searching files on Windows: {str(e)}"
 
     @staticmethod
-    @tool
+    @tool(parse_docstring = True)
     def download_file(url: str, save_path: str) -> str:
-        """
-        Downloads a file from a URL on Windows using PowerShell.
+        """Downloads a file from a URL on Windows using PowerShell.
 
         Args:
-            url (str): The URL to download from.
-            save_path (str): The local path to save to.
+            url: The URL to download from.
+            save_path: The local path to save to.
 
         Returns:
-            str: Success or error message.
+            Success or error message.
         """
         try:
             os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)

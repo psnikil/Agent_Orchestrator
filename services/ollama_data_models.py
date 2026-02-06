@@ -16,9 +16,9 @@ class OrchRouteQuery(BaseModel):
 
 class OrchDecompose(BaseModel):
     """Orchestrator Decompose
-    Decompose a user query into a list of subtasks , inlclude the context and objective"""
+    Decompose a user query into a list of objectives , inlclude the context and final goal"""
 
     query:str
-    subtasks:List[str]
+    objectives:List[str]
     context:str
-    objective:str
+    final_goal:str

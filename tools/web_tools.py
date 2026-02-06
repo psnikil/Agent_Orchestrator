@@ -1,8 +1,8 @@
 """Tools for searching the web and retrieving information using Brave Search, DuckDuckGo, and Tavily, with AI-driven query optimization and content extraction."""
 import os
 import requests
-from html.parser import HTMLParser
 from typing import Optional, List, Dict, Any
+from bs4 import BeautifulSoup
 from langchain_community.tools import BraveSearch, DuckDuckGoSearchResults, TavilySearchResults
 from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
 from langchain_ollama import ChatOllama
@@ -13,41 +13,44 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-class SimpleTextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.result = []
-
-    def handle_data(self, data):
-        if data.strip():
-            self.result.append(data.strip())
-
-    def get_text(self):
-        return " ".join(self.result)
-
 def _extract_content(url: str) -> str:
-    """
-    Extracts the main text content from a URL using a basic HTML parser.
+    """Extracts the main text content from a URL using BeautifulSoup.
+
     Args:
         url: The URL to fetch.
-    Returns: extracted text content.
+
+    Returns: 
+        extracted text content.
     """
     try:
         response = requests.get(url, timeout=5)
         response.raise_for_status()
-        parser = SimpleTextExtractor()
-        parser.feed(response.text)
-        return parser.get_text()[:5000] # Limit content length
+        soup = BeautifulSoup(response.text, 'html.parser')
+        
+        # Remove scripts and styles
+        for script in soup(["script", "style"]):
+            script.extract()
+            
+        text = soup.get_text()
+        
+        # Clean up whitespace
+        lines = (line.strip() for line in text.splitlines())
+        chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
+        text = '\n'.join(chunk for chunk in chunks if chunk)
+        
+        return text[:5000] # Limit content length
     except Exception as e:
         return f"Error extracting content: {str(e)}"
 
 def _optimize_query(query: str, context: Optional[str] = None) -> str:
-    """
-    Optimizes a search query using internal knowledge and context.
+    """Optimizes a search query using internal knowledge and context.
+
     Args:
         query: User query.
         context: Background context.
-    Returns: Optimized search string.
+
+    Returns: 
+        Optimized search string.
     """
     llm = ChatOllama(
         model=os.getenv("ROUTER_LLM", "llama3.1:8b"),
@@ -72,14 +75,16 @@ def _optimize_query(query: str, context: Optional[str] = None) -> str:
     optimized_query = chain.invoke({})
     return optimized_query.strip().strip('"')
 
-@tool
+@tool(parse_docstring = True)
 def web_search_brave(query: str, context: Optional[str] = None) -> str:
-    """
-    Search the web using Brave Search and return content. Best for privacy and high-quality results.
+    """Search the web using Brave Search and return content. Best for privacy and high-quality results.
+
     Args:
         query: Topic to search.
         context: Background context for optimization.
-    Returns: Search snippets, links, and page content.
+
+    Returns: 
+        Search snippets, links, and page content.
     """
     optimized_query = _optimize_query(query, context)
     brave = BraveSearch.from_api_key(api_key=os.getenv("BRAVE_SEARCH_API_KEY", ""))
@@ -99,14 +104,16 @@ def web_search_brave(query: str, context: Optional[str] = None) -> str:
     
     return results_str
 
-@tool
+@tool(parse_docstring = True)
 def web_search_duckduckgo(query: str, context: Optional[str] = None) -> str:
-    """
-    Search the web using DuckDuckGo and return content. Anonymous and fast general search.
+    """Search the web using DuckDuckGo and return content. Anonymous and fast general search.
+
     Args:
         query: Topic to search.
         context: Background context for optimization.
-    Returns: Search snippets and page content.
+
+    Returns: 
+        Search snippets and page content.
     """
     optimized_query = _optimize_query(query, context)
     # Use wrapper to get results as list of dicts
@@ -122,14 +129,16 @@ def web_search_duckduckgo(query: str, context: Optional[str] = None) -> str:
         
     return str(enhanced_results)
 
-@tool
+@tool(parse_docstring = True)
 def web_search_tavily(query: str, context: Optional[str] = None) -> str:
-    """
-    Search the web using Tavily and return raw content. AI-optimized results specifically for agents.
+    """Search the web using Tavily and return raw content. AI-optimized results specifically for agents.
+
     Args:
         query: Topic to search.
         context: Background context for optimization.
-    Returns: Cleaned search results with raw content.
+
+    Returns: 
+        Cleaned search results with raw content.
     """
     optimized_query = _optimize_query(query, context)
     # Enable include_raw_content
