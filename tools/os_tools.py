@@ -62,7 +62,7 @@ class UbuntuOSTools:
 
         Usage:
             Use this tool when the user wants to capture the current state of their desktop or 
-            when an agent needs to "see" what's on the screen.
+            when an agent needs to "see" what's on the screen or asks to take a screenshot.
         """
         try:
             # Use 'import' from ImageMagick as fallback if gnome-screenshot/scrot are not found

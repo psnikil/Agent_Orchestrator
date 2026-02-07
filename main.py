@@ -85,9 +85,12 @@ def main():
                 "query": user_input, 
                 "context": context, 
                 "generation": "", 
+                "objective": "",
+                "completed_objectives": [],
                 "route_taken": [], 
                 "human_edits": [], 
-                "status": None
+                "status": None,
+                "agent_loops": 0
             }
             
             final_state = run_interaction(app, initial_state, config, orchestrator_logger)

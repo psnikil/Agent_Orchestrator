@@ -17,10 +17,13 @@ class GraphState(TypedDict):
     query:str
     context:str
     generation:str
-    agent_data:OrchDecompose   
+    agent_data:OrchDecompose
+    agent_objective:str
+    completed_objectives:List[str]
     route_taken:List[str]
     human_edits:List[str]
     status:Literal["plan_ready","human-edit_no","human-edit_yes","error",None]
+    agent_loops:int #debug variable
 
 class ReActState(TypedDict):
     """

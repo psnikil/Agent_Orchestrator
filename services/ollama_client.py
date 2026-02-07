@@ -17,10 +17,12 @@ from tools.python_tools import run_python_code
 from tools.os_tools import UbuntuOSTools
 
 import os
-
+import logging
 
 from dotenv import load_dotenv
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 # load the data models required for the ollama client
@@ -239,7 +241,7 @@ class OllamaClient(BaseSettings):
         )
         tool_llm = ChatOllama(
             model="llama3.1:8b",
-            temperature=0.3,
+            temperature=0,
         )
         os.makedirs(".artifacts", exist_ok=True)
 
@@ -250,16 +252,17 @@ class OllamaClient(BaseSettings):
         You are a *Task Executor* that receives a *single* current objective (the next action to take) together with the list of already achieved objectives, the cumulative conversation *context*, and the overall *final goal*.  
         Your mission is to:  
         1. **Carry out** the current objective using the available tools.  
-        2. **Record every finding** in `/.artifacts/scratchpad.md`.  
-        3. **Log the completion** of the objective in `/.artifacts/completion.md`.  
-        4. **Return an updated context** that incorporates the results of the task.  
+        2. **Record every finding** in `./.artifacts/scratchpad.md` use the save_file tool to save the files related to the objective in ./data.  
+        3. **Log the completion** of the objective in `./.artifacts/completion.md` use the read_file tool to read the file and append the new completion entry.  
+        4. **Return an updated context** that incorporates the results of the task. 
+ 
 
         **Input**  
 
-            "objective": {objective},          // the next high‑level task to perform
-            "achieved_objectives": {achieved_objectives},   // list of all objectives that have already been finished
-            "context": {context},            // cumulative context from the chat history
-            "final_goal": {final_goal}          // the overall end‑state the user wants
+            "objective",          // the next high‑level task to perform
+            "achieved_objectives",   // list of all objectives that have already been finished
+            "context",            // cumulative context from the chat history
+            "final_goal"          // the overall end‑state the user wants
 
 
 
@@ -269,7 +272,7 @@ class OllamaClient(BaseSettings):
 
 
         **Artifact Management Rules**  
-        1. **scratchpad.md** – *read‑only* during execution.  
+        1. **scratchpad.md** – *read‑only* during execution. Create if does not exist 
             * Use `read_file` to pull the current contents.  
             * Use `modify_file` or `create_file` to append new findings.  
         2. **completion.md** – *append‑only* after each objective is finished.  
@@ -294,7 +297,7 @@ class OllamaClient(BaseSettings):
 
         
         
-        **Agent Actions**  
+        **Agent Actions Examples**  
         1. **Read scratchpad & completion**  
             "tool": "read_file",
             "args":"file_path": "./.artifacts/scratchpad.md" 
@@ -324,6 +327,13 @@ class OllamaClient(BaseSettings):
             Then return:  
 
             "context": "User wants a new car. We have found that the 2024 Toyota Camry is priced between $24,970 and $25,300 in the US."
+        6. **Capture the current screen**
+            "tool": "take_screenshot",
+            "args": 
+                "filename": "./data/screen.png"
+            Then return:  
+
+            "context": "User wants a screenshot, taken screenshot and saved as ./data/screen.png"
 
         
         **Key Points**  
@@ -332,6 +342,7 @@ class OllamaClient(BaseSettings):
         * The **context** must be a concise narrative that incorporates the newly acquired data and any changes to the user's constraints or preferences.  
         * Do **not** return any tool calls in the final output – only the JSON with the `context`.  
         * If an error occurs while calling a tool, capture the error message in `scratchpad.md` and still return an updated context that indicates the failure.  
+        * CALL ONLY 1 TOOL AT A TIME
 
         **Final Checklist**  
         - [ ] Read existing artifacts.  
@@ -352,27 +363,39 @@ class OllamaClient(BaseSettings):
             middleware=[
                 LLMToolSelectorMiddleware(
                     model=tool_llm,
-                    max_tools=4,
-                    always_include=["read_file"],
+                    max_tools=3,
+                    always_include=["read_file","create_file"],
                 ),
             ]
         )
 
         # Invoke the agent with the task
-        result = agent.invoke({"messages": HumanMessage(content=f"""
-        My objective is:{final_goal}
-        Previous tasks completed: {achieved_objectives}
-        Current task: {objective}
-        """)})
-
-        # The result typically contains a list of messages; we want the last AIMessage content
-        if "messages" in result and result["messages"]:
-            last_msg = result["messages"][-1]
-            if isinstance(last_msg, AIMessage):
-                return last_msg.content
-            return str(last_msg)
-        
-        return str(result)
+        final_result = ""
+        for step in agent.stream(
+            {"messages": [HumanMessage(content=f"""
+            context: {context}
+            My objective is:{final_goal}
+            Previous tasks completed: {achieved_objectives}
+            Current task: {objective}
+            follow the system prompt and save the files related to the objective in ./data
+            Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
+            """)]}
+        ):
+            logger.info(f"the step is {step}")
+            for node_name, output in step.items():
+                logger.info(f"\n--- Node: {node_name} ---")
+                
+                if output and "messages" in output:
+                    last_msg = output["messages"][-1]
+                    if hasattr(last_msg, 'pretty_repr'):
+                         logger.info(f"Message: {last_msg.pretty_repr()}")
+                    else:
+                         logger.info(f"Message: {last_msg}")
+                    final_result = last_msg.content
+                else:
+                    logger.info(f"Node {node_name} returned no messages (likely a middleware or internal node).")
+        print(f'the raw output is {final_result}')
+        return final_result
 
     def react_agent_llm_f(self, context: str, task: str, previous_tasks: Optional[List[str]] = None, tasks_completed: Optional[List[str]] = None, **kwargs) -> Any:
 

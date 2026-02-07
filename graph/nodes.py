@@ -116,27 +116,38 @@ class Nodes:
             "iterations": state.get("iterations", 0) + 1
         }
 
-    def dynamic_agent_node(self, state: GraphState, config: RunnableConfig) -> GraphState:
+    def dynamic_agent(self, state: GraphState, config: RunnableConfig) -> GraphState:
         """
         Node for the dynamic agent to call the model.
         """
         logger.info("--- ENTERING NODE: dynamic_agent_node ---")
+
         agent_data = state["agent_data"].model_dump()
-        objective = agent_data["objectives"]
-        achieved_objectives = agent_data["achieved_objectives"]
         final_goal = agent_data["final_goal"]
         agent_context = agent_data["context"]
+        completed_objectives = state["completed_objectives"]
+        objective = agent_data["objectives"][len(completed_objectives)]
+        state['agent_loops'] += 1
+
+        logger.info(f"--- Agent Loop: {state['agent_loops']} ---")
+        logger.info(f"--- Objective: {objective} ---")
+        
+        print("\n Objective: ", objective)
+        state['agent_objective'] = objective
+        # brute forcing the context
+        state["context"] += "\n [AI AGENT MESSAGE]: " + agent_context
 
         response = self.ollama_client.dynamic_agent_llm_f(
             context = agent_context,
             objective=objective, 
-            achieved_objectives=achieved_objectives, 
+            achieved_objectives=completed_objectives, 
             final_goal=final_goal
         )
 
         state["generation"] = response
-        state["context"] += "\n [AI MESSAGE]: " + response
+        state["context"] += "\n [AI AGENT MESSAGE]: " + response
         state["status"] = None
+        state['completed_objectives'].append(objective)
 
         
         logger.info(f"--- Agent Response: {response} ---")

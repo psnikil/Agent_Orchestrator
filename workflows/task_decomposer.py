@@ -1,3 +1,4 @@
+import openai.types.beta.chatkit.chat_session_workflow_param
 import os
 from typing import Literal, Union
 from langgraph.graph import StateGraph, START, END
@@ -21,6 +22,7 @@ def create_graph(logger: OrchestratorLogger = None):
     workflow.add_node("generation", node_handler.generation)
     workflow.add_node("more_info", node_handler.ask_more_info)
     workflow.add_node("human_approval", node_handler.human_approval)
+    workflow.add_node("dynamic_agent", node_handler.dynamic_agent)
 
     # Add edges
     # Standard edges
@@ -32,6 +34,10 @@ def create_graph(logger: OrchestratorLogger = None):
             return "generation"
         return "decompose_query"
 
+    
+    workflow.add_edge("generation", "dynamic_agent")
+    workflow.add_edge("more_info", END)
+
     workflow.add_conditional_edges(
         "human_approval",
         route_human_approval,
@@ -40,9 +46,7 @@ def create_graph(logger: OrchestratorLogger = None):
             "decompose_query": "decompose_query"
         }
     )
-    
-    workflow.add_edge("generation", END)
-    workflow.add_edge("more_info", END)
+
 
     # Conditional edges from START using the router
     workflow.add_conditional_edges(
@@ -51,6 +55,15 @@ def create_graph(logger: OrchestratorLogger = None):
         {
             "decompose": "decompose_query",
             "more_info": "more_info"
+        }
+    )
+
+    workflow.add_conditional_edges(
+        "dynamic_agent",
+        lambda state: "agent" if len(state["completed_objectives"]) < len((state["agent_data"].model_dump())["objectives"]) else 'over',
+        {
+            "agent": "dynamic_agent",
+            'over': END
         }
     )
 

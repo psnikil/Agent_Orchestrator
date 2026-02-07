@@ -18,13 +18,19 @@ class OrchestratorLogger:
         self.graph_logger = logging.getLogger("graph")
         self.graph_logger.setLevel(logging.INFO)
         
+        # Setup services logger (for ollama client)
+        self.services_logger = logging.getLogger("services")
+        self.services_logger.setLevel(logging.INFO)
+        
         # Clear handlers to avoid duplication if main.py is re-run in same process
         if self.session_logger.hasHandlers():
             self.session_logger.handlers.clear()
         if self.graph_logger.hasHandlers():
             self.graph_logger.handlers.clear()
+        if self.services_logger.hasHandlers():
+            self.services_logger.handlers.clear()
             
-        # File handler common to both
+        # File handler common to all
         fh = logging.FileHandler(self.log_file)
         fh.setLevel(logging.INFO)
         
@@ -33,6 +39,7 @@ class OrchestratorLogger:
         
         self.session_logger.addHandler(fh)
         self.graph_logger.addHandler(fh)
+        self.services_logger.addHandler(fh)
 
     def log_state(self, name: str, state: Dict[str, Any], is_router: bool = False):
         """Logs the pretty-printed state of a node or router."""
