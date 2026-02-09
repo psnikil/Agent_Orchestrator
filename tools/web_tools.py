@@ -1,150 +1,97 @@
-"""Tools for searching the web and retrieving information using Brave Search, DuckDuckGo, and Tavily, with AI-driven query optimization and content extraction."""
 import os
-import requests
-from typing import Optional, List, Dict, Any
-from bs4 import BeautifulSoup
-from langchain_community.tools import BraveSearch, DuckDuckGoSearchResults, TavilySearchResults
-from langchain_tavily import TavilySearch
-from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
-from langchain_ollama import ChatOllama
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from typing import Optional, List
 from langchain.tools import tool
-from dotenv import load_dotenv
+from langchain_community.tools.brave_search.tool import BraveSearch
+from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
+from langchain_community.tools.tavily_search.tool import TavilySearch
+import requests
+from bs4 import BeautifulSoup
 
-load_dotenv()
+from .data_models import WebSearchArgs
 
-def _extract_content(url: str) -> str:
-    """Extracts the main text content from a URL using BeautifulSoup.
+def _optimize_query(query: str, context: Optional[str] = None) -> str:
+    """Optimizes a search query by incorporating context if provided."""
+    if context:
+        return f"{query} {context}"
+    return query
 
-    Args:
-        url: The URL to fetch.
-
-    Returns: 
-        extracted text content.
-    """
+def _extract_content(url: str) -> Optional[str]:
+    """Extracts main text content from a URL using BeautifulSoup."""
     try:
-        response = requests.get(url, timeout=5)
+        response = requests.get(url, timeout=10)
         response.raise_for_status()
         soup = BeautifulSoup(response.text, 'html.parser')
         
-        # Remove scripts and styles
+        # Remove script and style elements
         for script in soup(["script", "style"]):
-            script.extract()
+            script.decompose()
             
+        # Get text and clean up whitespace
         text = soup.get_text()
-        
-        # Clean up whitespace
         lines = (line.strip() for line in text.splitlines())
         chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
         text = '\n'.join(chunk for chunk in chunks if chunk)
         
-        return text[:5000] # Limit content length
+        return text
     except Exception as e:
-        return f"Error extracting content: {str(e)}"
+        print(f"Error extracting content from {url}: {e}")
+        return None
 
-def _optimize_query(query: str, context: Optional[str] = None) -> str:
-    """Optimizes a search query using internal knowledge and context.
-
-    Args:
-        query: User query.
-        context: Background context.
-
-    Returns: 
-        Optimized search string.
-    """
-    llm = ChatOllama(
-        model=os.getenv("ROUTER_LLM", "llama3.1:8b"),
-        temperature=0,
-    )
+@tool(
+    parse_docstring=True, 
+    args_schema=WebSearchArgs,
+    description="""Performs a high-quality web search using the Brave Search API.
+    Examples:
+    - Simple search: web_search_brave(query="latest react hooks")
+    - With context: web_search_brave(query="debugging memory leaks", context="Node.js")
     
-    system_prompt = (
-        "You are an expert search engine optimizer. Your goal is to convert a user's query "
-        "and provided context into a concise, effective search string for a search engine. "
-        "Focus on keywords that will yield the most relevant technical or factual results. "
-        "Output ONLY the optimized search string, no explanation."
-    )
-    
-    human_message = f"Query: {query}\nContext: {context if context else 'No context provided.'}"
-    
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", system_prompt),
-        ("human", human_message),
-    ])
-    
-    chain = prompt | llm | StrOutputParser()
-    optimized_query = chain.invoke({})
-    return optimized_query.strip().strip('"')
-
-@tool(parse_docstring = True)
+    When to use: Best for finding up-to-date technical info, news, and general knowledge."""
+)
 def web_search_brave(query: str, context: Optional[str] = None) -> str:
-    """Search the web using Brave Search and return content. Best for privacy and high-quality results.
-
-    Args:
-        query: Topic to search.
-        context: Background context for optimization.
-
-    Returns: 
-        Search snippets, links, and page content.
-    """
-    optimized_query = _optimize_query(query, context)
+    """Performs a web search using Brave Search."""
+    args = WebSearchArgs(query=query, context=context)
+    optimized_query = _optimize_query(args.query, args.context)
     brave = BraveSearch.from_api_key(api_key=os.getenv("BRAVE_SEARCH_API_KEY", ""))
     results_str = brave.run(optimized_query)
-    
-    # Brave returns a string JSON representation usually. 
-    # To properly extract content, we'd need to parse the results.
-    # Base BraveSearch tool returns a string.
-    # For this implementation, we will append "Content extraction not fully supported for string output" 
-    # unless we parse the string which is risky.
-    # However, user asked to "return the contents".
-    # Assuming BraveSearch returns JSON string, we can try to parse it if it's valid JSON, 
-    # but often it's a formatted string. 
-    # We will attempt to find URLs in the string and fetch them? 
-    # For now, let's keep Brave as is but mention limitation or try to parse if possible.
-    # Actually, let's just return the results. Brave Search tool in LangChain might not return structured data easily.
-    
     return results_str
 
-@tool(parse_docstring = True)
+@tool(
+    parse_docstring=True, 
+    args_schema=WebSearchArgs,
+    description="""Performs a web search using DuckDuckGo with automated content extraction.
+    Example: web_search_duckduckgo(query="python 3.12 release notes")
+    
+    When to use: Ideal for in-depth research when raw page content is needed."""
+)
 def web_search_duckduckgo(query: str, context: Optional[str] = None) -> str:
-    """Search the web using DuckDuckGo and return content. Anonymous and fast general search.
-
-    Args:
-        query: Topic to search.
-        context: Background context for optimization.
-
-    Returns: 
-        Search snippets and page content.
-    """
-    optimized_query = _optimize_query(query, context)
+    """Performs a web search using DuckDuckGo."""
+    args = WebSearchArgs(query=query, context=context)
+    optimized_query = _optimize_query(args.query, args.context)
     # Use wrapper to get results as list of dicts
     wrapper = DuckDuckGoSearchAPIWrapper()
     results = wrapper.results(optimized_query, max_results=3)
     
     enhanced_results = []
     for res in results:
-        link = res.get("link")
-        content = _extract_content(link) if link else "No link found"
-        res["content"] = content
-        enhanced_results.append(res)
+        content = _extract_content(res['link'])
+        enhanced_results.append({**res, "full_content": content[:1500] if content else "No content extracted"})
         
     return str(enhanced_results)
 
-@tool(parse_docstring = True)
+@tool(
+    parse_docstring=True, 
+    args_schema=WebSearchArgs,
+    description="""Performs an AI-optimized search using Tavily, specifically for agents.
+    Example: web_search_tavily(query="best practices for RAG systems")
+    
+    When to use: Provides cleaned results that are easiest for LLMs to process."""
+)
 def web_search_tavily(query: str, context: Optional[str] = None) -> str:
-    """Search the web using Tavily and return raw content. AI-optimized results specifically for agents.
-
-    Args:
-        query: Topic to search.
-        context: Background context for optimization.
-
-    Returns: 
-        Cleaned search results with raw content.
-    """
-    optimized_query = _optimize_query(query, context)
+    """Performs an AI-optimized search using Tavily."""
+    args = WebSearchArgs(query=query, context=context)
+    optimized_query = _optimize_query(args.query, args.context)
 
     search_tool = TavilySearch()
-    # Enable include_raw_content
-    # Basic usage
-    result = search_tool.invoke({"query": optimized_query})
-    return result
+    return search_tool.run(optimized_query)
+
+__all__ = ["web_search_brave", "web_search_duckduckgo", "web_search_tavily"]

@@ -1,180 +1,190 @@
-"""Tools for comprehensive file system operations using LangChain Community's FileManagementToolkit."""
-from typing import Optional, Literal
-from langchain_community.agent_toolkits import FileManagementToolkit
-from langchain_community.tools.file_management.copy import CopyFileTool
-from langchain_community.tools.file_management.delete import DeleteFileTool
-from langchain_community.tools.file_management.file_search import FileSearchTool
-from langchain_community.tools.file_management.list_dir import ListDirectoryTool
-from langchain_community.tools.file_management.move import MoveFileTool
-from langchain_community.tools.file_management.read import ReadFileTool
-from langchain_community.tools.file_management.write import WriteFileTool
+"""Tools for basic file system operations such as creating, deleting, and modifying files."""
+import os
+import shutil
+from typing import Literal
 from langchain.tools import tool
+from .data_models import (
+    CreateFileArgs, DeleteFileArgs, ModifyFileArgs, 
+    RenameFileArgs, ListFilesArgs, ReadFileArgs, 
+    CopyFileArgs, FileSearchArgs
+)
 
 # Initialize tools
-# We use root_dir=None to allow absolute paths and CWD-relative paths.
-_copy_tool = CopyFileTool()
-_delete_tool = DeleteFileTool()
-_search_tool = FileSearchTool()
-_list_tool = ListDirectoryTool()
-_move_tool = MoveFileTool()
+from langchain_community.tools.file_management.write import WriteFileTool
+from langchain_community.tools.file_management.read import ReadFileTool
+from langchain_community.tools.file_management.list_dir import ListDirectoryTool
+from langchain_community.tools.file_management.delete import DeleteFileTool
+from langchain_community.tools.file_management.move import MoveFileTool
+from langchain_community.tools.file_management.copy import CopyFileTool
+from langchain_community.tools.file_management.file_search import FileSearchTool
+
+_write_tool = WriteFileTool()
 _read_tool = ReadFileTool()
-_write_tool = WriteFileTool() # Handles both create and modify (overwrite/append)
+_list_tool = ListDirectoryTool()
+_delete_tool = DeleteFileTool()
+_move_tool = MoveFileTool()
+_copy_tool = CopyFileTool()
+_search_tool = FileSearchTool()
 
-tool(parse_docstring=True)
+@tool(
+    parse_docstring=True, 
+    args_schema=CreateFileArgs,
+    description="""Creates a new file at the specified path with the provided content.
+    Examples:
+    - JSON config: create_file(file_path="settings.json", content='{"theme": "dark"}')
+    - Python script: create_file(file_path="hello.py", content="print('hello')")
+    
+    When to use: Use this to initialize new documents, configuration files, or source code."""
+)
 def create_file(file_path: str, content: str) -> str:
-    """Creates a new file with the specified content.
-
-    Args:
-        file_path: The path where the file should be created.
-        content: The content to write to the file.
-
-    Returns:
-        Success or error message.
-    """
+    """Creates a new file at the specified path."""
+    args = CreateFileArgs(file_path=file_path, content=content)
     try:
-        return _write_tool.run({"file_path": file_path, "text": content})
+        return _write_tool.run({"file_path": args.file_path, "text": args.content})
     except Exception as e:
         return f"Error creating file: {str(e)}"
-@tool(parse_docstring = True)
-def delete_file(file_path: str) -> str:
-    """Deletes the file at the specified path.
-    
-    Args:
-        file_path: The path of the file to delete.
 
-    Returns:
-        Success or error message.
-    """
+@tool(
+    parse_docstring=True, 
+    args_schema=DeleteFileArgs,
+    description="""Permanently deletes a file at the specified path. CAUTION: Irreversible.
+    Examples:
+    - Removing a temp file: delete_file(file_path="temp_results.log")
+    
+    When to use: Use only when a file is no longer needed or was a temporary artifact."""
+)
+def delete_file(file_path: str) -> str:
+    """Permanently deletes a file."""
+    args = DeleteFileArgs(file_path=file_path)
     try:
-        return _delete_tool.run({"file_path": file_path})
+        return _delete_tool.run({"file_path": args.file_path})
     except Exception as e:
         return f"Error deleting file: {str(e)}"
 
-@tool(parse_docstring = True)
-def modify_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
-    """Modifies an existing file by either overwriting it or appending content.
+@tool(
+    parse_docstring=True, 
+    args_schema=ModifyFileArgs,
+    description="""Modifies an existing file by overwriting ('write') or adding to the end ('append').
+    Examples:
+    - Overwrite: modify_file(file_path="README.md", content="# New Title", mode="write")
+    - Append: modify_file(file_path="log.txt", content="New entry", mode="append")
     
-    Args:
-        file_path: The path to the file to be modified.
-        content: The content to write or append.
-        mode: 'write' to overwrite, 'append' to add to the end. Defaults to 'write'.
-
-    Returns:
-        Success or error message.
-    """
+    When to use: Use for quick updates or logging to existing files."""
+)
+def modify_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
+    """Modifies an existing file."""
+    args = ModifyFileArgs(file_path=file_path, content=content, mode=mode)
     try:
-        append_flag = (mode == "append")
-        return _write_tool.run({"file_path": file_path, "text": content, "append": append_flag})
+        append_flag = (args.mode == "append")
+        return _write_tool.run({"file_path": args.file_path, "text": args.content, "append": append_flag})
     except Exception as e:
         return f"Error modifying file: {str(e)}"
 
-@tool(parse_docstring = True)
-def rename_file(old_path: str, new_path: str) -> str:
-    """Renames (moves) a file or directory from old_path to new_path.
+@tool(
+    parse_docstring=True, 
+    args_schema=RenameFileArgs,
+    description="""Renames a file or directory, effectively moving it if the path changes.
+    Examples:
+    - Rename: rename_file(old_path="data.txt", new_path="data_v1.txt")
+    - Move and Rename: rename_file(old_path="info.md", new_path="./docs/intro.md")
     
-    Args:
-        old_path: The current path.
-        new_path: The new path or name.
-
-    Returns:
-        Success or error message.
-    """
+    When to use: Use to give files more descriptive names or to reorganize the project structure."""
+)
+def rename_file(old_path: str, new_path: str) -> str:
+    """Renames a file or directory."""
+    args = RenameFileArgs(old_path=old_path, new_path=new_path)
     try:
-        return _move_tool.run({"source_path": old_path, "destination_path": new_path})
+        return _move_tool.run({"source_path": args.old_path, "destination_path": args.new_path})
     except Exception as e:
         return f"Error renaming file: {str(e)}"
 
-@tool(parse_docstring = True)
-def move_file(source_path: str, destination_path: str) -> str:
-    """Moves a file or directory from source_path to destination_path.
+@tool(
+    parse_docstring=True, 
+    args_schema=RenameFileArgs,
+    description="""Moves a file or directory from one location to another.
+    Example: move_file(old_path="data.txt", new_path="archive/data.txt")
     
-    Args:
-        source_path: The current path.
-        destination_path: The destination path.
-
-    Returns:
-        Success or error message.
-    """
+    When to use: Use to reorganize files or move them into specific project directories."""
+)
+def move_file(old_path: str, new_path: str) -> str:
+    """Moves a file or directory."""
+    args = RenameFileArgs(old_path=old_path, new_path=new_path)
     try:
-        return _move_tool.run({"source_path": source_path, "destination_path": destination_path})
+        return _move_tool.run({"source_path": args.old_path, "destination_path": args.new_path})
     except Exception as e:
         return f"Error moving file: {str(e)}"
 
-@tool(parse_docstring = True)
-def list_files(directory_path: str = "./") -> str:
-    """Lists all files and directories in the specified path. Defaults to current directory (workspace root).
+@tool(
+    parse_docstring=True, 
+    args_schema=ListFilesArgs,
+    description="""Lists all files and subdirectories within a specified directory.
+    Examples:
+    - Root: list_files(directory_path="./")
+    - Subdir: list_files(directory_path="services/")
     
-    Args:
-        directory_path: The path to list contents of. Defaults to '.'.
-
-    Returns:
-        List of files and directories.
-    """
+    When to use: Primary tool for exploring the codebase and locating relevant files."""
+)
+def list_files(directory_path: str = "./") -> str:
+    """Lists all files and subdirectories."""
+    args = ListFilesArgs(directory_path=directory_path)
     try:
-        if not directory_path:
-             directory_path = "./"
-        return _list_tool.run({"dir_path": directory_path})
+        return _list_tool.run({"dir_path": args.directory_path})
     except Exception as e:
         return f"Error listing files: {str(e)}"
 
-@tool(parse_docstring = True)
-def read_file(file_path: str) -> str:
-    """Reads the contents of a file.
+@tool(
+    parse_docstring=True, 
+    args_schema=ReadFileArgs,
+    description="""Reads the full text content of a file.
+    Examples:
+    - Read script: read_file(file_path="main.py")
+    - Read notes: read_file(file_path="notes.txt")
     
-    Args:
-        file_path: The path of the file to read.
-
-    Returns:
-        The file contents.
-    """
+    When to use: Use to inspect source code, docs, or configs. Avoid for large binary files."""
+)
+def read_file(file_path: str) -> str:
+    """Reads the full text content of a file."""
+    args = ReadFileArgs(file_path=file_path)
     try:
-        return _read_tool.run({"file_path": file_path})
+        return _read_tool.run({"file_path": args.file_path})
     except Exception as e:
         return f"Error reading file: {str(e)}"
 
-@tool(parse_docstring = True)
-def copy_file(source_path: str, destination_path: str) -> str:
-    """Copies a file from source_path to destination_path.
+@tool(
+    parse_docstring=True, 
+    args_schema=CopyFileArgs,
+    description="""Copies a file from source_path to destination_path.
+    Example: copy_file(source_path="main.py", destination_path="main_backup.py")
     
-    Args:
-        source_path: The path of the file to copy.
-        destination_path: The path where the copy should be created.
-
-    Returns:
-        Success or error message.
-    """
+    When to use: Use to create backups or duplicates of existing files."""
+)
+def copy_file(source_path: str, destination_path: str) -> str:
+    """Copies a file from source_path to destination_path."""
+    args = CopyFileArgs(source_path=source_path, destination_path=destination_path)
     try:
-        return _copy_tool.run({"source_path": source_path, "destination_path": destination_path})
+        return _copy_tool.run({"source_path": args.source_path, "destination_path": args.destination_path})
     except Exception as e:
         return f"Error copying file: {str(e)}"
 
-@tool(parse_docstring = True)
-def file_search(query: str, directory_path: str = ".") -> str:
-    """Searches for files matching a query.
+@tool(
+    parse_docstring=True, 
+    args_schema=FileSearchArgs,
+    description="""Searches for files matching a specific name pattern within a directory.
+    Examples:
+    - Finding tests: file_search(query="test_.*\\\\.py", directory_path="tests/")
+    - Finding configs: file_search(query=".*config.*", directory_path=".")
     
-    Args:
-        query: The search query (regex or glob depending on backend, typically regex name search).
-        directory_path: Directory to search in. Defaults to '.'.
-
-    Returns:
-        Search results.
-    """
+    When to use: Use when you know part of a filename but not its exact location."""
+)
+def file_search(query: str, directory_path: str = ".") -> str:
+    """Searches for files matching a specific name pattern."""
+    args = FileSearchArgs(query=query, directory_path=directory_path)
     try:
-        # FileSearchTool typically takes 'query' (term) and 'dir_path'
-        # Let's double check schema if possible, but standard usage:
-        return _search_tool.run({"pattern": query, "dir_path": directory_path})
+        return _search_tool.run({"pattern": args.query, "dir_path": args.directory_path})
     except Exception as e:
-        # Fallback if arguments differ
         return f"Error searching files: {str(e)}"
 
 __all__ = [
-    "create_file",
-    "delete_file",
-    "modify_file",
-    "rename_file",
-    "move_file",
-    "list_files",
-    "read_file",
-    "copy_file",
-    "file_search",
+    "create_file", "delete_file", "modify_file", "rename_file", 
+    "move_file", "list_files", "read_file", "copy_file", "file_search"
 ]
