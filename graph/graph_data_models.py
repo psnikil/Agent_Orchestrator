@@ -1,10 +1,10 @@
 from typing import List, TypedDict, Literal, Annotated
 from services.ollama_data_models import OrchDecompose
 from langchain_core.messages import BaseMessage
-from langgraph.graph.message import add_messages
+from langgraph.graph.message import add_messages,MessagesState
 
 
-class GraphState(TypedDict):
+class GraphState(MessagesState):
     """
     Represents the state of our graph.
 
@@ -25,11 +25,11 @@ class GraphState(TypedDict):
     status:Literal["plan_ready","human-edit_no","human-edit_yes","error",None]
     agent_loops:int #debug variable
 
-class ReActState(TypedDict):
+class ReActState(MessagesState):
     """
     State for the ReAct agent.
     """
-    messages: Annotated[List[BaseMessage], add_messages]
+    # messages: Annotated[List[BaseMessage], add_messages]
     context: str
     task: str
     objective: str

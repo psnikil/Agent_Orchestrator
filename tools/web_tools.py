@@ -4,6 +4,7 @@ import requests
 from typing import Optional, List, Dict, Any
 from bs4 import BeautifulSoup
 from langchain_community.tools import BraveSearch, DuckDuckGoSearchResults, TavilySearchResults
+from langchain_tavily import TavilySearch
 from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
 from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
@@ -141,9 +142,9 @@ def web_search_tavily(query: str, context: Optional[str] = None) -> str:
         Cleaned search results with raw content.
     """
     optimized_query = _optimize_query(query, context)
+
+    search_tool = TavilySearch()
     # Enable include_raw_content
-    tavily = TavilySearchResults(
-        api_key=os.getenv("TAVILY_API_KEY", ""),
-        include_raw_content=True
-    )
-    return tavily.run(optimized_query)
+    # Basic usage
+    result = search_tool.invoke({"query": optimized_query})
+    return result

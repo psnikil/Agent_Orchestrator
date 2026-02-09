@@ -52,3 +52,29 @@ class Router:
             
         logger.info("--- ROUTER DECISION: end ---")
         return "__end__"
+
+    def edit_files_router(self, state: GraphState) -> str:
+        logger.info("--- ENTERING EDIT FILES ROUTER ---")
+        query = state["query"] + "\n" + state["context"]
+        agent_data = state["agent_data"].model_dump()
+        query = f"""
+        User query: {agent_data["query"]}
+        Agent context: {agent_data["context"]}
+        Agent final goal: {agent_data["final_goal"]}
+        Agent objectives: {agent_data["objectives"]}
+        """
+
+        print(f"The edit files router input query: {query}")
+
+        route = self.ollama_client.edit_files_router_llm_f(query)
+
+        if "route_taken" not in state or state["route_taken"] is None:
+            state["route_taken"] = []
+        
+        state["route_taken"].append(route.route)
+        
+        if self.orchestrator_logger:
+            self.orchestrator_logger.log_state("EDIT FILES ROUTER", state, is_router=True)
+            
+        logger.info(f"--- EDIT FILES ROUTER DECISION: {route.route} ---")
+        return route.route

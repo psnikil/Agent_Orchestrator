@@ -137,7 +137,7 @@ class Nodes:
         # brute forcing the context
         state["context"] += "\n [AI AGENT MESSAGE]: " + agent_context
 
-        response = self.ollama_client.dynamic_agent_llm_f(
+        response = self.ollama_client.dynamic_deep_agent_llm_f(
             context = agent_context,
             objective=objective, 
             achieved_objectives=completed_objectives, 

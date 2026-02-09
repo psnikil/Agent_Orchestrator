@@ -14,6 +14,18 @@ class OrchRouteQuery(BaseModel):
         description="Decide whether to require more information based on the user query ('more_info'), or to 'decompose' if the query contains enough information to proceed with the task.",
     )
 
+class EditFilesRouteQuery(BaseModel):
+    """EditFiles Router
+    Route a response from a plan creation agent to the most relevant Option out of the given:
+        * edit_files
+        * no_edit_files
+    """
+
+    route: Literal["edit_files", "no_edit_files"] = Field(
+        ...,
+        description="Decide whether to edit files based on the response from a plan creation agent ('edit_files'), or to 'no_edit_files' if the response does not require any file editing.",
+    )
+
 class OrchDecompose(BaseModel):
     """Orchestrator Decompose
     Decompose a user query into a list of objectives , inlclude the context and final goal"""
