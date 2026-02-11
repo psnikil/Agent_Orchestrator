@@ -3,7 +3,7 @@ from typing import Optional, List
 from langchain.tools import tool
 from langchain_community.tools.brave_search.tool import BraveSearch
 from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
-from langchain_community.tools.tavily_search.tool import TavilySearch
+from langchain_tavily import TavilySearch
 import requests
 from bs4 import BeautifulSoup
 

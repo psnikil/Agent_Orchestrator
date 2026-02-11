@@ -11,12 +11,11 @@ class ExecuteCommandArgs(BaseModel):
 # --- File Tools ---
 class CreateFileArgs(BaseModel):
     file_path: str = Field(..., description="The absolute or relative path where the file should be created. Example: './data/config.json'")
-    content: str = Field(..., description="The string content to write to the new file.")
 
 class DeleteFileArgs(BaseModel):
     file_path: str = Field(..., description="The path of the file to delete. Example: 'temp_log.txt'")
 
-class ModifyFileArgs(BaseModel):
+class WriteFileArgs(BaseModel):
     file_path: str = Field(..., description="The path to the existing file to be modified.")
     content: str = Field(..., description="The content to write or append to the file.")
     mode: Literal["write", "append"] = Field(

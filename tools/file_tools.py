@@ -4,7 +4,7 @@ import shutil
 from typing import Literal
 from langchain.tools import tool
 from .data_models import (
-    CreateFileArgs, DeleteFileArgs, ModifyFileArgs, 
+    CreateFileArgs, DeleteFileArgs, WriteFileArgs, 
     RenameFileArgs, ListFilesArgs, ReadFileArgs, 
     CopyFileArgs, FileSearchArgs
 )
@@ -31,18 +31,23 @@ _search_tool = FileSearchTool()
     args_schema=CreateFileArgs,
     description="""Creates a new file at the specified path with the provided content.
     Examples:
-    - JSON config: create_file(file_path="settings.json", content='{"theme": "dark"}')
-    - Python script: create_file(file_path="hello.py", content="print('hello')")
+    - JSON config: create_file(file_path="settings.json")
+    - Python script: create_file(file_path="hello.py")
     
     When to use: Use this to initialize new documents, configuration files, or source code."""
 )
-def create_file(file_path: str, content: str) -> str:
+def create_file(file_path: str) -> str:
     """Creates a new file at the specified path."""
-    args = CreateFileArgs(file_path=file_path, content=content)
+    args = CreateFileArgs(file_path=file_path)
     try:
-        return _write_tool.run({"file_path": args.file_path, "text": args.content})
+        if os.path.exists(args.file_path):
+            return f"File {args.file_path} already exists."
+        with open(args.file_path, 'w', encoding='utf-8') as f:
+            pass
+        return f"File created successfully at {args.file_path}"
     except Exception as e:
         return f"Error creating file: {str(e)}"
+
 
 @tool(
     parse_docstring=True, 
@@ -63,7 +68,7 @@ def delete_file(file_path: str) -> str:
 
 @tool(
     parse_docstring=True, 
-    args_schema=ModifyFileArgs,
+    args_schema=WriteFileArgs,
     description="""Modifies an existing file by overwriting ('write') or adding to the end ('append').
     Examples:
     - Overwrite: modify_file(file_path="README.md", content="# New Title", mode="write")
@@ -71,9 +76,9 @@ def delete_file(file_path: str) -> str:
     
     When to use: Use for quick updates or logging to existing files."""
 )
-def modify_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
+def write_file(file_path: str, content: str, mode: Literal["write", "append"] = "write") -> str:
     """Modifies an existing file."""
-    args = ModifyFileArgs(file_path=file_path, content=content, mode=mode)
+    args = WriteFileArgs(file_path=file_path, content=content, mode=mode)
     try:
         append_flag = (args.mode == "append")
         return _write_tool.run({"file_path": args.file_path, "text": args.content, "append": append_flag})

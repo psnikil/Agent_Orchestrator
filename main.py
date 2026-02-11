@@ -9,13 +9,31 @@ from dotenv import load_dotenv
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
+from langchain_core.messages import HumanMessage
 
 from graph.graph_data_models import GraphState
 from workflows.task_decomposer import create_graph
 from utils.logger import OrchestratorLogger
 
+# load the langsmith the env variables
+
+
+
 # Load environment variables
 load_dotenv()
+
+
+if not os.getenv("TAVILY_API_KEY"):
+    print('no tavily api key')
+else:
+    os.environ["TAVILY_API_KEY"] = os.getenv("TAVILY_API_KEY")
+
+    
+
+os.environ["LANGSMITH_TRACING_V2"] = os.getenv("LANGSMITH_TRACING_V2")
+os.environ["LANGSMITH_API_KEY"] = os.environ.get("LANGSMITH_API_KEY") #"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"
+os.environ["LANGSMITH_PROJECT"] = os.environ.get("LANGSMITH_PROJECT")
+os.environ["LANGSMITH_ENDPOINT"] = os.environ.get("LANGSMITH_ENDPOINT")
 
 def save_plan(content: str):
     artifact_dir = ".artifacts"
@@ -26,7 +44,7 @@ def save_plan(content: str):
         f.write(content)
     print(f"\nSaved resulting markdown to {plan_file}")
 
-def run_interaction(app, initial_input: Any, config: Dict, logger: OrchestratorLogger) -> Dict:
+async def run_interaction(app, initial_input: Any, config: Dict, logger: OrchestratorLogger) -> Dict:
     """Runs a single interaction through the graph, handling interrupts."""
     current_input = initial_input
     final_state = {}
@@ -34,7 +52,7 @@ def run_interaction(app, initial_input: Any, config: Dict, logger: OrchestratorL
     while True:
         interrupt_found = False
         # Stream the graph execution
-        for update in app.stream(current_input, config=config, stream_mode="updates"):
+        async for update in app.astream(current_input, config=config, stream_mode="updates"):
             if "__interrupt__" in update:
                 interrupt_found = True
                 interrupt_val = update["__interrupt__"][0]
@@ -55,15 +73,15 @@ def run_interaction(app, initial_input: Any, config: Dict, logger: OrchestratorL
             
     return final_state
 
-def main():
+async def main():
     print("--- Welcome to the Agent Orchestrator CLI ---")
     print("Type your request or '/exit' to quit.")
     
     thread_id = str(uuid.uuid4())
     session_id = thread_id[:8]
     orchestrator_logger = OrchestratorLogger(session_id)
-    app = create_graph(logger=orchestrator_logger)
-    config = {"configurable": {"thread_id": thread_id}}
+    app = await create_graph(logger=orchestrator_logger)
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 100}
     
     context = ""
     last_generation = ""
@@ -83,18 +101,20 @@ def main():
 
             # Interact with the graph
             initial_state = {
-                "query": user_input, 
-                "context": context, 
-                "generation": "", 
-                "objective": "",
+                "messages": [HumanMessage(content=user_input)],
+                "final_goal": "", 
+                "agent_context": "", 
+                "current_objective": "", 
+                "objectives": [],
                 "completed_objectives": [],
                 "route_taken": [], 
                 "human_edits": [], 
                 "status": None,
-                "agent_loops": 0
+                "answer": "",
+                "context": context
             }
             
-            final_state = run_interaction(app, initial_state, config, orchestrator_logger)
+            final_state = await run_interaction(app, initial_state, config, orchestrator_logger)
 
             # Process final results
             if "generation" in final_state and final_state["generation"]:
@@ -114,4 +134,4 @@ def main():
             print(f"\n[Error]: {e}")
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

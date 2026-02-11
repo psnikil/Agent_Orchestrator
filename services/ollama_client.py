@@ -10,13 +10,13 @@ from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain.agents import create_agent, AgentState
 from deepagents import create_deep_agent
-from langchain.agents.middleware import TodoListMiddleware, LLMToolSelectorMiddleware, ToolCallLimitMiddleware
+from langchain.agents.middleware import TodoListMiddleware, LLMToolSelectorMiddleware, ToolCallLimitMiddleware, ToolRetryMiddleware, ModelRetryMiddleware
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
 from deepagents.middleware.filesystem import FilesystemState
 from typing import Annotated, NotRequired
 from langgraph.types import Overwrite
 
-from tools.file_tools import create_file,delete_file,modify_file,rename_file, move_file,list_files,read_file
+from tools.file_tools import create_file,delete_file,write_file,rename_file, move_file,list_files,read_file
 from tools.web_tools import web_search_tavily
 from tools.cli_tools import execute_command
 from tools.python_tools import run_python_code
@@ -40,13 +40,13 @@ class OllamaClient(BaseSettings):
     router_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
     decompose_llm: str = Field(default_factory=lambda: os.getenv("DECOMPOSE_LLM", 'gpt-oss:20b'))
     generation_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
-    dynamic_agent_llm: str = Field(default_factory=lambda: os.getenv("DYNAMIC_AGENT_LLM", 'llama3.1:8b'))
+    dynamic_agent_llm: str = Field(default_factory=lambda: os.getenv("DYNAMIC_AGENT_LLM", 'gpt-oss:20b'))
     
     def __init__(self, **values):
         super().__init__(**values)
         
     # Function for the orchestrator router
-    def orch_router_llm_f(self,query: str)-> Union[OrchRouteQuery, Dict[str, Any]]:
+    def planner_router_llm_f(self,query: str)-> Union[OrchRouteQuery, Dict[str, Any]]:
         router_llm = ChatOllama(
                 model=self.router_llm,
                 temperature=0,
@@ -101,14 +101,20 @@ class OllamaClient(BaseSettings):
         )
 
         return route
-
-    def orch_decompose_llm_f(self, query: str, human_edit: str | None = None, previous_generation: str | None = None) -> Union[OrchDecompose, Dict[str, Any]]:
+    
+    # TODO: update the system prompt to decompose the task based on the tools will be used
+    def planner_decompose_llm_f(self, query: str, human_edit: List[str] | None = None, previous_generation: str | None = None) -> Union[OrchDecompose, Dict[str, Any]]:
 
         decompose_llm = ChatOllama(
             model=self.decompose_llm,
             temperature=0,
             reasoning=True
         )
+
+        print('The prvious generation is: ', previous_generation)
+        print('The human edit is: ', human_edit)
+        print('The query is: ', query)
+        
         
         structured_llm_decompose = decompose_llm.with_structured_output(OrchDecompose)
 
@@ -117,7 +123,8 @@ class OllamaClient(BaseSettings):
         You are an orchestrator planner. Your job is to transform a user’s natural‑language request into a structured plan that can be delegated to a team of agents.  
         **Input**  
         * `user_query` – the current user prompt.  
-        * `chat_history` – a list of previous user/assistant turns (if any).  
+        * `previous generation` – all previous generation of the plan, if none this is the first attempt at generating a plan.
+        * `human_edit` – any human edits to the previous generation, if none this is the first attempt at generating a plan.  
         **Output**  
         A JSON‑serializable object that conforms to the following Pydantic model:  
         ```python
@@ -154,11 +161,16 @@ class OllamaClient(BaseSettings):
         * Return a single JSON object with keys `query`, `objectives`, `context`, `final_goal`.  
         * Do not include any additional keys or human‑readable commentary.  
 
+        5. **User Edits**
+        * If the user has suggested any edits , make sure the final goal and objectives are updated to reflect the user's suggestions.
+        * If the user has suggested any edits, make sure the context is updated to reflect the user's suggestions.  
+
         Below are example pairs of input and expected output. Use these to demonstrate the desired pattern and to train the model.  
         ```  
         Input:  
         user_query: "I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly."  
-        chat_history: []  
+        previous_generation: []  
+        human_edit: []  
         Output:  
         {  
             "query": "I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly.",  
@@ -209,7 +221,8 @@ class OllamaClient(BaseSettings):
 
         return result
 
-    def orch_generation_llm_f(self,tasks: str)-> str:
+    # This generation is only for the user to visualize the plan
+    def planner_generation_llm_f(self,context:str,final_goal:str,objectives:List[str])-> str:
         generation_llm = ChatOllama(
             model=self.generation_llm,
             temperature=0,
@@ -225,7 +238,7 @@ class OllamaClient(BaseSettings):
             "Keep the output professional, to the point, and avoid verbosity."
         )
 
-        human_message = f"Please convert the following data into a Markdown report:\n\n{tasks}"
+        human_message = f"Please convert the following data into a Markdown report:\n\n{context}\n\n{final_goal}\n\n{objectives}"
         generation_prompt = ChatPromptTemplate.from_messages(
             [
                 SystemMessage(content=system_prompt),
@@ -236,15 +249,212 @@ class OllamaClient(BaseSettings):
         generation = generation_prompt | generation_llm | StrOutputParser()
 
         answer = generation.invoke(
-            {"tasks": tasks}
+            {"context": context, "final_goal": final_goal, "objectives": objectives}
         )
 
         return answer
 
-    def dynamic_agent_llm_f(self, context:str, objective:str, final_goal:str, achieved_objectives:List[str])-> str:
+    # TODO: Add a type for messages parameter
+    async def dynamic_agent_llm_f(self, messages):
         def get_deep_agent_tools():
             """Returns the list of tools available to the Deep Agent."""
-            tools = [web_search_tavily,create_file,modify_file,list_files,read_file,run_python_code,execute_command,UbuntuOSTools.open_browser,UbuntuOSTools.open_app,UbuntuOSTools.take_screenshot]
+            tools = [web_search_tavily,create_file,write_file,list_files,read_file,run_python_code,execute_command,UbuntuOSTools.open_browser,UbuntuOSTools.open_app,UbuntuOSTools.take_screenshot]
+            return tools
+
+        
+        
+        dynamic_agent_llm = ChatOllama(
+            model=self.dynamic_agent_llm,
+            temperature=0,
+            streaming=False,
+            num_ctx=64000,
+
+        )
+        tool_llm = ChatOllama(
+            model="llama3.1:8b",
+            temperature=0,
+            num_ctx=64000,
+        )
+        os.makedirs(".artifacts", exist_ok=True)
+
+        tools = get_deep_agent_tools()
+        # print("the tools are ",tools)
+        system_prompt = f"""
+        **Purpose**  
+        You are a *Task Executor* that receives a *single* current objective (the next action to take) together with the list of already achieved objectives, the cumulative conversation *context*, and the overall *final goal*.  
+        Your mission is to:  
+        1. **Carry out** the current objective using the available tools.  
+        2. **Record every finding** in `./.artifacts/scratchpad.md` use the save_file tool to save the files related to the objective in ./data.  
+        3. **Log the completion** of the objective in `./.artifacts/completion.md` use the read_file tool to read the file and append the new completion entry.  
+        4. **Return an updated context** that incorporates the results of the task. 
+ 
+
+        **Input**  
+
+            "objective",          // the next high‑level task to perform
+            "achieved_objectives",   // list of all objectives that have already been finished
+            "context",            // cumulative context from the chat history
+            "final_goal"          // the overall end‑state the user wants
+
+
+
+        **Output**  
+
+            "context": "string"      // the new context after completing the objective
+
+
+        **Artifact Management Rules**  
+        1. **scratchpad.md** – *read‑only* during execution. Create if does not exist 
+            * Use `read_file` to pull the current contents.  
+            * Use `modify_file` or `create_file` to append new findings.  
+        2. **completion.md** – *append‑only* after each objective is finished.  
+            * If the file does **not** exist (this will happen for the first objective), create it with `create_file`.  
+            * ONLY append after the creation of the file
+            * Append a brief entry: [YYYY‑MM‑DD HH:MM] Completed: <objective description >
+            
+        3. **Order of Operations**  
+            * **Step 1** – Gather all existing research and past completions (scratchpad & completion).  
+            * **Step 2** – Read the current objective and determine the *tools* needed.  
+            * **Step 3** – Execute the objective, writing findings to scratchpad.  
+            * **Step 4** – Log the completion.  
+            * **Step 5** – Generate a new context string that includes the results of the task.  
+
+        **Example Workflow**  
+        *Suppose the current objective is “Search for the latest price of a Toyota Camry 2024 in the US.”*  
+        
+
+            "objective": "Search for the latest price of a Toyota Camry 2024 in the US.",
+            "achieved_objectives": ["Determine user location."],
+            "context": "User wants a new car. We know the brand is Toyota. We need the price.",
+            "final_goal": "Provide the user with the most up‑to‑date price of a 2024 Toyota Camry in the United States."
+
+        
+        
+        **Agent Actions Examples**  
+        1. **Read scratchpad & completion**  
+            "tool": "read_file",
+            "args":"file_path": "./.artifacts/scratchpad.md" 
+
+        2. **Perform web search**  
+            "tool": "web_search_duckduckgo",
+            "args": "query": "2024 Toyota Camry price US"
+            ```  
+            The response will be markdown containing a few reputable sources.  
+        3. **Write findings to scratchpad**  
+            "tool": "write_file",
+            "args": 
+                "file_path": "./.artifacts/scratchpad.md",
+                "content": "\n### 2024 Toyota Camry Price (US)\nFrom source A: $24,970\nFrom source B: $25,300\n"
+                "mode":"write"
+        4. **Create or update completion file**  
+            "tool": "create_file",
+            "args": 
+                "file_path": "./.artifacts/completion.md",
+                "content": "✅ [2026‑02‑06 12:34] Completed: Search for the latest price of a Toyota Camry 2024 in the US.\n",
+            (If `completion.md` already exists, use `modify_file` to append instead.)  
+        5. **Generate updated context**  
+            "tool": "write_file",
+            "args": 
+                "file_path": "./.artifacts/completion.md",
+                "new_content": "✅ [2026‑02‑06 12:34] Completed: Search for the latest price of a Toyota Camry 2024 in the US.\n"
+            Then return:  
+
+            "context": "User wants a new car. We have found that the 2024 Toyota Camry is priced between $24,970 and $25,300 in the US."
+            "mode":"append"
+        6. **Capture the current screen**
+            "tool": "take_screenshot",
+            "args": 
+                "filename": "./data/screen.png"
+            Then return:  
+
+            "context": "User wants a screenshot, taken screenshot and saved as ./data/screen.png"
+
+        
+        **Key Points**  
+        * Always **append** new data to `scratchpad.md`; never overwrite existing findings.  
+        * If `completion.md` or `scratchpad.md is missing, **create** it with the first completion entry.  
+        * The **context** must be a concise narrative that incorporates the newly acquired data and any changes to the user's constraints or preferences.  
+        * Do **not** return any tool calls in the final output – only the JSON with the `context`.  
+        * If an error occurs while calling a tool, capture the error message in `scratchpad.md` and still return an updated context that indicates the failure.  
+        * CALL ONLY 1 TOOL AT A TIME
+
+        **Final Checklist**  
+        - [ ] Read existing artifacts.  
+        - [ ] Execute the objective with appropriate tools.  
+        - [ ] Log findings to `scratchpad.md`.  
+        - [ ] Append completion entry to `completion.md` (create if necessary).  
+        - [ ] Produce a single `context` field as output.  
+        - [ ] Do **not** expose raw tool call details in the final output.  
+
+        Follow this pattern exactly for every task your agent receives.
+        """
+        accumulated_tokens = []
+        tool_calls = []
+
+        # create_agent returns a CompiledStateGraph
+        agent = create_agent(
+            model=dynamic_agent_llm,
+            tools=tools,
+            system_prompt=SystemMessage(content=system_prompt),
+            middleware=[
+                LLMToolSelectorMiddleware(
+                    model=tool_llm,
+                    max_tools=3
+                ),
+                ToolCallLimitMiddleware(tool_name="web_search_tavily",thread_limit=10, run_limit=10, exit_behavior="end"),
+                ToolRetryMiddleware(
+                    max_retries=3,
+                    backoff_factor=2.0,
+                    initial_delay=1.0,
+                ),
+                ModelRetryMiddleware(
+                    max_retries=2,
+                ),
+            ]
+        )
+
+        # Invoke the agent with the task
+    # Stream events from the deep agent
+        async for event in agent.astream_events(
+            {"messages": messages},
+            version="v2",
+            # You can optionally narrow this:
+            # include_names=["agent", "tools"],
+            # include_types={"on_chat_model_stream", "on_tool_start", "on_tool_end"},
+        ):
+            etype = event["event"]
+
+            # 1) LLM token streaming
+            if etype == "on_chat_model_stream":
+                chunk = event["data"]["chunk"]
+                if chunk.content:
+                    token = chunk.content
+                    accumulated_tokens.append(token)
+
+            # 2) Tool start
+            elif etype == "on_tool_start":
+                tool_name = event.get("name")
+                tool_input = event["data"].get("input")
+                tool_calls.append({"tool": tool_name, "input": tool_input})
+
+            # 3) Tool end
+            elif etype == "on_tool_end":
+                tool_name = event.get("name")
+                tool_output = event["data"].get("output")
+        final_response = "".join(accumulated_tokens)
+        
+        # If streaming missed content, invoke once more
+        if not final_response:
+            final_state = await agent.ainvoke({"messages": messages})
+            final_msg = final_state["messages"][-1]
+            final_text = final_msg.content
+        return final_response,tool_calls
+
+    async def dynamic_deep_agent_llm_f(self, messages):
+        
+        def get_deep_agent_tools():
+            """Returns the list of tools available to the Deep Agent."""
+            tools = [web_search_tavily,create_file,write_file,list_files,read_file,run_python_code,execute_command,UbuntuOSTools.open_browser,UbuntuOSTools.open_app,UbuntuOSTools.take_screenshot]
             return tools
 
         
@@ -254,7 +464,7 @@ class OllamaClient(BaseSettings):
             temperature=0,
         )
         tool_llm = ChatOllama(
-            model="llama3.1:8b",
+            model=self.dynamic_agent_llm,
             temperature=0,
         )
         os.makedirs(".artifacts", exist_ok=True)
@@ -367,6 +577,8 @@ class OllamaClient(BaseSettings):
 
         Follow this pattern exactly for every task your agent receives.
         """
+        accumulated_tokens = []
+        tool_calls = []
 
         # create_agent returns a CompiledStateGraph
         agent = create_agent(
@@ -383,305 +595,41 @@ class OllamaClient(BaseSettings):
         )
 
         # Invoke the agent with the task
-        final_result = ""
-        for step in agent.stream(
-            {"messages": [HumanMessage(content=f"""
-            context: {context}
-            My objective is:{final_goal}
-            Previous tasks completed: {achieved_objectives}
-            Current task: {objective}
-            follow the system prompt and save the files related to the objective in ./data
-            Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
-            """)]}
+    # Stream events from the deep agent
+        async for event in agent.astream_events(
+            {"messages": messages},
+            version="v2",
+            # You can optionally narrow this:
+            # include_names=["agent", "tools"],
+            # include_types={"on_chat_model_stream", "on_tool_start", "on_tool_end"},
         ):
-            logger.info(f"the step is {step}")
-            for node_name, output in step.items():
-                logger.info(f"\n--- Node: {node_name} ---")
-                
-                if isinstance(output, dict) and "messages" in output:
-                    last_msg = output["messages"][-1]
-                    if hasattr(last_msg, 'pretty_repr'):
-                         logger.info(f"Message: {last_msg.pretty_repr()}")
-                    else:
-                         logger.info(f"Message: {last_msg}")
-                    final_result = last_msg.content
-                else:
-                    logger.info(f"Node {node_name} returned no messages (likely a middleware or internal node).")
-        print(f'the raw output is {final_result}')
-        return final_result
+            etype = event["event"]
 
-    def dynamic_deep_agent_llm_f(self, context:str, objective:str, final_goal:str, achieved_objectives:List[str])-> str:
+            # 1) LLM token streaming
+            if etype == "on_chat_model_stream":
+                chunk = event["data"]["chunk"]
+                if chunk.content:
+                    token = chunk.content
+                    accumulated_tokens.append(token)
+
+            # 2) Tool start
+            elif etype == "on_tool_start":
+                tool_name = event.get("name")
+                tool_input = event["data"].get("input")
+                tool_calls.append({"tool": tool_name, "input": tool_input})
+
+            # 3) Tool end
+            elif etype == "on_tool_end":
+                tool_name = event.get("name")
+                tool_output = event["data"].get("output")
+        final_response = "".join(accumulated_tokens)
         
-        dynamic_agent_llm = ChatOllama(
-            model=self.dynamic_agent_llm,
-            temperature=0,
-        )
-        tool_llm = ChatOllama(
-            model="llama3.1:8b",
-            temperature=0,
-        )
-        os.makedirs(".artifacts", exist_ok=True)
-
-        tools = [
-            web_search_tavily,
-            run_python_code,
-            UbuntuOSTools.open_browser,
-            UbuntuOSTools.open_app,
-            UbuntuOSTools.take_screenshot,
-        ]
-        def unwrap_messages(patch):
-            # from langgraph.types import Overwrite
-
-
-            if patch is None:
-                return []
-
-            if isinstance(patch, Overwrite):
-                return patch.value or []
-
-            # if isinstance(patch, Append):
-            #     return patch.values or []
-
-            if isinstance(patch, list):
-                return patch
-
-            return []
-
-        system_prompt = f"""
-        **Purpose**  
-        You are a *Task Executor* that receives a *single* current objective (the next action to take) together with the list of already achieved objectives, the cumulative conversation *context*, and the overall *final goal*.  
-        Your mission is to:  
-        1. **Carry out** the current objective using the available tools.  
-        2. **Record every finding** in `./.artifacts/scratchpad.md` use the write_file tool to save the files related to the objective in ./data.  
-        3. **Log the completion** of the objective in `./.artifacts/completion.md` use the read_file tool to read the file and append the new completion entry.  
-        4. **Return an updated context** that incorporates the results of the task. 
- 
-
-        **Input**  
-
-            "objective",          // the next high‑level task to perform
-            "achieved_objectives",   // list of all objectives that have already been finished
-            "context",            // cumulative context from the chat history
-            "final_goal"          // the overall end‑state the user wants
-
-
-
-        **Output**  
-
-            "context": "string"      // the new context after completing the objective
-
-
-        **Artifact Management Rules**  
-        1. **scratchpad.md** – *read‑only* during execution. Create if does not exist 
-            * Use `read_file` to pull the current contents.  
-            * Use `edit_file` to append new findings.  
-        2. **completion.md** – *append‑only* after each objective is finished.  
-            * If the file does **not** exist (this will happen for the first objective), create it with `write_file`.  
-            * Append a brief entry: [YYYY‑MM‑DD HH:MM] Completed: <objective description 
-            
-        3. **Order of Operations**  
-            * **Step 1** – Gather all existing research and past completions (scratchpad & completion).  
-            * **Step 2** – Read the current objective and determine the *tools* needed.  
-            * **Step 3** – Execute the objective, writing findings to scratchpad.  
-            * **Step 4** – Log the completion.  
-            * **Step 5** – Generate a new context string that includes the results of the task.  
-
-        **Example Workflow**  
-        *Suppose the current objective is “Search for the latest price of a Toyota Camry 2024 in the US.”*  
-        
-
-            "objective": "Search for the latest price of a Toyota Camry 2024 in the US.",
-            "achieved_objectives": ["Determine user location."],
-            "context": "User wants a new car. We know the brand is Toyota. We need the price.",
-            "final_goal": "Provide the user with the most up‑to‑date price of a 2024 Toyota Camry in the United States."
-
-        
-        
-        **Agent Actions Examples**  
-        1. **Read scratchpad & completion**  
-            "tool": "read_file",
-            "args":"file_path": "./.artifacts/scratchpad.md" 
-
-        2. **Perform web search**  
-            "tool": "web_search_tavily",
-            "args": "query": "2024 Toyota Camry price US"
-            ```  
-            The response will be markdown containing a few reputable sources.  
-        3. **Write findings to scratchpad**  
-            "tool": "edit_file",
-            "args": 
-                "file_path": "./.artifacts/scratchpad.md",
-                "old_string": "...",
-                "new_string": "... \n### 2024 Toyota Camry Price (US)\nFrom source A: $24,970\nFrom source B: $25,300\n"
-        4. **Create or update completion file**  
-            "tool": "write_file",
-            "args": 
-                "file_path": "./.artifacts/completion.md",
-                "content": "✅ [2026‑02‑06 12:34] Completed: Search for the latest price of a Toyota Camry 2024 in the US.\n"
-        5. **Generate updated context**
-            Return:  
-
-            "context": "User wants a new car. We have found that the 2024 Toyota Camry is priced between $24,970 and $25,300 in the US."
-        6. **Capture the current screen**
-            "tool": "take_screenshot",
-            "args": 
-                "filename": "./data/screen.png"
-            Then return:  
-
-            "context": "User wants a screenshot, taken screenshot and saved as ./data/screen.png"
-
-        
-        **Key Points**  
-        * Always **append** new data to `scratchpad.md`; never overwrite existing findings.  
-        * If `completion.md` or `scratchpad.md is missing, **create** it with the first completion entry.  
-        * The **context** must be a concise narrative that incorporates the newly acquired data and any changes to the user's constraints or preferences.  
-        * Do **not** return any tool calls in the final output – only the JSON with the `context`.  
-        * If an error occurs while calling a tool, capture the error message in `scratchpad.md` and still return an updated context that indicates the failure.  
-        * CALL ONLY 1 TOOL AT A TIME
-
-        **Final Checklist**  
-        - [ ] Read existing artifacts.  
-        - [ ] Execute the objective with appropriate tools.  
-        - [ ] Log findings to `scratchpad.md`.  
-        - [ ] Append completion entry to `completion.md` (create if necessary).  
-        - [ ] Produce a single `context` field as output.  
-        - [ ] Do **not** expose raw tool call details in the final output.  
-
-        Follow this pattern exactly for every task your agent receives.
-        """
-
-        # Define the state schema required for the middlewares
-        class AgentContext(FilesystemState, ToolCallLimitState):
-            todos: NotRequired[List[Dict[str, Any]]]
-
-        # create_deep_agent returns a CompiledStateGraph
-        agent = create_deep_agent(
-            model=dynamic_agent_llm,
-            tools=tools,
-            system_prompt=system_prompt,
-            context_schema=AgentContext,
-            middleware=cast(Any, [
-                LLMToolSelectorMiddleware(
-                    model=tool_llm,
-                    max_tools=3,
-                ),
-                ToolCallLimitMiddleware(tool_name="web_search_tavily", thread_limit=10, run_limit=10, exit_behavior="end"),
-            ])
-        )
-
-        # Invoke the agent with the task
-        final_result = ""
-
-        res = agent.invoke(
-            {"messages": [HumanMessage(content=f"""
-            context: {context}
-            My objective is:{final_goal}
-            Previous tasks completed: {achieved_objectives}
-            Current task: {objective}
-            follow the system prompt and save the files related to the objective in ./data
-            Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
-            """)]}
-        )
-        # query = f"""
-        #     context: {context}
-        #     My objective is:{final_goal}
-        #     Previous tasks completed: {achieved_objectives}
-        #     Current task: {objective}
-        #     follow the system prompt and save the files related to the objective in ./data
-        #     Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
-        #     """
-
-        # for event in agent.astream_events(
-        #     {"messages": query},
-        #     stream_mode="updates",
-        # ):
-        #     print(f"the event is: {event}")
-        #     if not event:
-        #         continue
-
-        #     for node, update in event.items():
-        #         if not update:          # 🔥 handles None
-        #             continue
-
-        #         messages_patch = update.get("messages")
-        #         if not messages_patch:
-        #             continue
-
-        #         messages = unwrap_messages(messages_patch)
-        #     for node, update in event.items():
-        #         print(f'the node is: {node} and the update is: {update}')
-        #         messages = update.get("messages", [])
-        #     # 🔥 unwrap Overwrite if needed
-        #         if isinstance(messages, Overwrite):
-        #             messages = messages.value
-
-        #         for msg in messages:
-        #             # Agent deciding to call tool
-        #             if msg.type == "ai" and msg.tool_calls:
-        #                 for call in msg.tool_calls:
-        #                     print(f"\n🔧 Tool Call → {call['name']}")
-        #                     print(f"   Args: {call['args']}")
-
-        #             # Tool returning output
-        #             elif msg.type == "tool":
-        #                 print(f"\n📦 Tool Result ← {msg.name}")
-        #                 print(f"   Output: {msg.content}")        #     print(f"the event is: {event}")
-        #     kind = event["event"]
-        
-        # # 1. Stream content from the chat model
-        #     if kind == "on_chat_model_stream":
-        #         content = event["data"]["chunk"].content
-        #         if content:
-        #             print(content, end="", flush=True)
-            
-        #     # 2. Report tool interactions
-        #     elif kind == "on_tool_start":
-        #         print(f"\n\n🛠️  [Tool Call]: {event['name']}")
-        #         print(f"   Input: {event['data'].get('input')}")
-                
-        #     elif kind == "on_tool_end":
-        #         output = event["data"].get("output")
-        #         out_str = str(output)
-        #         if len(out_str) > 500:
-        #             out_str = out_str[:500] + "..."
-        #         print(f"✅ [Tool Result]: {out_str}\n")
-
-        #     # 3. Capture State Updates (Todos, Context, etc.)
-        #     elif kind == "on_chain_end":
-        #         output = event["data"].get("output")
-        #         if isinstance(output, dict):
-        #             # Monitor Todo List
-        #             todos = output.get("todos")
-        #             if todos and todos != last_todos:
-        #                 last_todos = todos
-        #                 print(f"\n📋 [Updated Todo List]:")
-        #                 for todo in todos:
-        #                     status = "✅" if todo.get("completed") else "⏳"
-        #                     print(f"   {status} {todo.get('todo')}")
-                    
-        #             # Monitor Context/Filesystem if possible
-        #             if "files" in output and output["files"]:
-        #                 print(f"📂 [Virtual Filesystem Updated]: {list(output['files'].keys())}")
-                    
-        #             # Check for final result from the main graph
-        #             if event["name"] == "LangGraph":
-        #                 final_result = output
-
-            # logger.info(f"the step is {step}")
-            # for node_name, output in step.items():
-            #     logger.info(f"\n--- Node: {node_name} ---")
-            #     print(f'the output is {output}')
-            #     if isinstance(output, dict) and "messages" in output:
-            #         last_msg = output["messages"][-1]
-            #         if hasattr(last_msg, 'pretty_repr'):
-            #              logger.info(f"Message: {last_msg.pretty_repr()}")
-            #         else:
-            #              logger.info(f"Message: {last_msg}")
-            #         final_result = last_msg.content
-            #     else:
-            #         logger.info(f"Node {node_name} returned no messages (likely a middleware or internal node).")
-        print(f'the raw output is {final_result}')
-        return str(final_result)
+        # If streaming missed content, invoke once more
+        if not final_response:
+            final_state = await agent.ainvoke({"messages": messages})
+            final_msg = final_state["messages"][-1]
+            final_text = final_msg.content
+        return final_response,tool_calls
 
     def react_agent_llm_f(self, context: str, task: str, previous_tasks: Optional[List[str]] = None, tasks_completed: Optional[List[str]] = None, **kwargs) -> Any:
 

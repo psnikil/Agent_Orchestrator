@@ -1,6 +1,6 @@
 from typing import Dict, Any, Literal, Optional
 
-from graph.graph_data_models import GraphState, ReActState
+from graph.graph_data_models import GraphState, ReActState, ConversationState
 from services.ollama_data_models import OrchDecompose
 from services.ollama_client import OllamaClient
 import logging
@@ -15,18 +15,19 @@ class Router:
         self.ollama_client = OllamaClient()
         self.orchestrator_logger = logger
 
-    def router(self, state: GraphState) -> str:
+    def router(self, state: ConversationState) -> str:
         logger.info("--- ENTERING ROUTER ---")
-        query = state["query"] + "\n" + state["context"]
+        print("the state messages are ", state["messages"])
+        query = state["messages"][0].content
 
         print(f"The router input query: {query}")
 
-        route = self.ollama_client.orch_router_llm_f(query)
+        route = self.ollama_client.planner_router_llm_f(query)
 
-        if "route_taken" not in state or state["route_taken"] is None:
-            state["route_taken"] = []
+        # if "route_taken" not in state or state["route_taken"] is None:
+        #     state["route_taken"] = []
         
-        state["route_taken"].append(route.route)
+        # state["route_taken"].append(route.route)
         
         if self.orchestrator_logger:
             self.orchestrator_logger.log_state("ROUTER", state, is_router=True)
@@ -53,25 +54,23 @@ class Router:
         logger.info("--- ROUTER DECISION: end ---")
         return "__end__"
 
-    def edit_files_router(self, state: GraphState) -> str:
+    def edit_files_router(self, state: ConversationState) -> str:
         logger.info("--- ENTERING EDIT FILES ROUTER ---")
-        query = state["query"] + "\n" + state["context"]
-        agent_data = state["agent_data"].model_dump()
         query = f"""
-        User query: {agent_data["query"]}
-        Agent context: {agent_data["context"]}
-        Agent final goal: {agent_data["final_goal"]}
-        Agent objectives: {agent_data["objectives"]}
+        User query: {state["messages"][0].content}
+        Agent context: {state["agent_context"]}
+        Agent final goal: {state["final_goal"]}
+        Agent objectives: {state["objectives"]}
         """
 
         print(f"The edit files router input query: {query}")
 
         route = self.ollama_client.edit_files_router_llm_f(query)
 
-        if "route_taken" not in state or state["route_taken"] is None:
-            state["route_taken"] = []
+        # if "route_taken" not in state or state["route_taken"] is None:
+        #     state["route_taken"] = []
         
-        state["route_taken"].append(route.route)
+        # state["route_taken"].append(route.route)
         
         if self.orchestrator_logger:
             self.orchestrator_logger.log_state("EDIT FILES ROUTER", state, is_router=True)

@@ -4,18 +4,18 @@ from typing import Literal, Union
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
-from graph.graph_data_models import GraphState
+from graph.graph_data_models import GraphState,ConversationState
 from graph.nodes import Nodes
 from graph.router import Router
 from utils.logger import OrchestratorLogger
 
-def create_graph(logger: OrchestratorLogger = None):
+async def create_graph(logger: OrchestratorLogger = None):
     # Initialize components
     node_handler = Nodes()
     router_handler = Router(logger=logger)
 
     # Define the graph
-    workflow = StateGraph(GraphState)
+    workflow = StateGraph(ConversationState)
 
     # Add nodes
     workflow.add_node("decompose_query", node_handler.decompose_query)
@@ -29,10 +29,28 @@ def create_graph(logger: OrchestratorLogger = None):
     workflow.add_edge("decompose_query", "human_approval")
     
     # Conditional edge for human approval
-    def route_human_approval(state: GraphState) -> Literal["generation", "decompose_query"]:
+    def route_human_approval(state: ConversationState) -> Literal["generation", "decompose_query"]:
         if state["status"] == "plan_ready":
             return "generation"
         return "decompose_query"
+
+    # route after select_objective: if no current_objective -> END; else -> executor
+    def route_after_select(state: ConversationState) -> Literal["dynamic_agent", "__end__"]:
+        if state.get("current_objective") is None:
+            return "__end__"
+        return "dynamic_agent"
+
+
+    # Conditional edges from START using the router
+    workflow.add_conditional_edges(
+        START,
+        router_handler.router,
+        {
+            "decompose": "decompose_query",
+            "more_info": "more_info"
+        }
+    )
+
 
     
     workflow.add_edge("generation", "dynamic_agent")
@@ -47,20 +65,9 @@ def create_graph(logger: OrchestratorLogger = None):
         }
     )
 
-
-    # Conditional edges from START using the router
-    workflow.add_conditional_edges(
-        START,
-        router_handler.router,
-        {
-            "decompose": "decompose_query",
-            "more_info": "more_info"
-        }
-    )
-
     workflow.add_conditional_edges(
         "dynamic_agent",
-        lambda state: "agent" if len(state["completed_objectives"]) < len((state["agent_data"].model_dump())["objectives"]) else 'over',
+        lambda state: "agent" if len(state["completed_objectives"]) < len(state["objectives"]) else 'over',
         {
             "agent": "dynamic_agent",
             'over': END
