@@ -8,3 +8,5 @@ pyrefly.toml
 tests
 data
 .*
+
+docs

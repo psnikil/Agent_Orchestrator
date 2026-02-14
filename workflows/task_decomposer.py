@@ -23,16 +23,26 @@ async def create_graph(logger: OrchestratorLogger = None):
     workflow.add_node("more_info", node_handler.ask_more_info)
     workflow.add_node("human_approval", node_handler.human_approval)
     workflow.add_node("dynamic_agent", node_handler.dynamic_agent)
+    workflow.add_node("langchain_deep_agent", node_handler.langchain_deep_agent)
+    workflow.add_node("workflow_choice", node_handler.workflow_choice)
+    workflow.add_node("chat", node_handler.chat)
 
-    # Add edges
-    # Standard edges
-    workflow.add_edge("decompose_query", "human_approval")
-    
     # Conditional edge for human approval
     def route_human_approval(state: ConversationState) -> Literal["generation", "decompose_query"]:
         if state["status"] == "plan_ready":
             return "generation"
         return "decompose_query"
+
+    def workflow_choice(state: ConversationState) -> str:
+        if state["workflow"] == "Retry":
+            print('Please enter an correct choice')
+            return "workflow_choice"
+        elif state["workflow"] == "custom_agent":
+            return "decompose_query"
+        elif state["workflow"] == "langchain_deep_agent":
+            return "langchain_deep_agent"
+        print('Please enter an correct choice')
+        return "workflow_choice"
 
     # route after select_objective: if no current_objective -> END; else -> executor
     def route_after_select(state: ConversationState) -> Literal["dynamic_agent", "__end__"]:
@@ -41,18 +51,28 @@ async def create_graph(logger: OrchestratorLogger = None):
         return "dynamic_agent"
 
 
+    # Add edges
+    workflow.add_conditional_edges(
+    START,
+    router_handler.chat_router,
+    {
+        "chat": "chat",
+        "agentic": "workflow_choice"
+    }
+   )
+    workflow.add_edge("chat", END)
+
     # Conditional edges from START using the router
     workflow.add_conditional_edges(
-        START,
-        router_handler.router,
+        "workflow_choice",
+        workflow_choice,
         {
-            "decompose": "decompose_query",
-            "more_info": "more_info"
+            "workflow_choice": "workflow_choice",
+            "decompose_query": "decompose_query",
+            "langchain_deep_agent": "langchain_deep_agent"
         }
     )
-
-
-    
+    workflow.add_edge("decompose_query", "human_approval")
     workflow.add_edge("generation", "dynamic_agent")
     workflow.add_edge("more_info", END)
 

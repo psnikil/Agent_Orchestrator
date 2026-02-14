@@ -70,6 +70,7 @@ def delete_file(file_path: str) -> str:
     parse_docstring=True, 
     args_schema=WriteFileArgs,
     description="""Modifies an existing file by overwriting ('write') or adding to the end ('append').
+    write only a string, or markdown , no json objects
     Examples:
     - Overwrite: modify_file(file_path="README.md", content="# New Title", mode="write")
     - Append: modify_file(file_path="log.txt", content="New entry", mode="append")

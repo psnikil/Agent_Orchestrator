@@ -34,3 +34,16 @@ class OrchDecompose(BaseModel):
     objectives:List[str]
     context:str
     final_goal:str
+
+class ChatRouterQuery(BaseModel):
+    """Chat Router
+    Route a user query to the most relevant Option out of the given:
+        * chat
+        * agentic
+    """
+
+    route: Literal["chat", "agentic"] = Field(
+        ...,
+        description="""Decide whether to require more information based on the user query ('chat'), 
+        or to 'agentic' if the query is not single shot and requires a plan to be created """,
+    )

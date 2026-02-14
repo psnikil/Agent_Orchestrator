@@ -30,6 +30,7 @@ class GraphState(MessagesState):
 # Shared state across all nodes, with chat history from MessagesState
 class ConversationState(MessagesState):
     """Shared state for planner + executor graph with streaming support."""
+    workflow: Literal["custom_agent", "langchain_deep_agent","Retry"]
     final_goal: Optional[str]
     human_edits:Annotated[List[HumanMessage], add_messages]
     objectives: List[str]
@@ -38,7 +39,7 @@ class ConversationState(MessagesState):
     agent_context: Optional[str]
     answer: Optional[str]
     status:Literal["plan_ready","human-edit","error",None]
-    context:Annotated[List[str|AnyMessage], add_messages]
+    context:str # check if you can use annotatate type
 
 class ReActState(MessagesState):
     """

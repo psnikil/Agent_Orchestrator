@@ -1,9 +1,10 @@
+from aiohttp.web_routedef import get
 import json
 from typing import Dict, Any, Literal
 from graph.graph_data_models import GraphState, ReActState,ConversationState
 from services.ollama_data_models import OrchDecompose
 from services.ollama_client import OllamaClient
-from langchain_core.messages import SystemMessage, BaseMessage,HumanMessage,AIMessage
+from langchain_core.messages import SystemMessage, BaseMessage,HumanMessage,AIMessage, get_buffer_string
 import logging
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
@@ -14,10 +15,29 @@ class Nodes:
         self.ollama_client = OllamaClient()
         self.state = state
 
+    def chat(self, state: ConversationState) -> ConversationState:
+        logger.info("--- ENTERING NODE: chat ---")
+        user_query = state["messages"][-1].content
+        chat_history = state["context"]
+
+        print(f"The chat input query: {user_query}")
+        print(f"The chat input chat context: {chat_history}")
+
+        answer = self.ollama_client.chat_llm_f(user_query, chat_history)
+        print('the response is', answer)
+        updated_context = get_buffer_string([HumanMessage(content=user_query), AIMessage(content=answer)])
+        # state["messages"] = [HumanMessage(content=user_query), AIMessage(content=answer)]
+        state['answer'] = answer
+        state['context'] += updated_context
+
+        logger.info("--- EXITING NODE: chat ---")
+        return state
+
+
     # this node decpompoes the query and generates a plan
     def decompose_query(self, state: ConversationState) -> ConversationState:
         logger.info("--- ENTERING NODE: decompose_query ---")
-        user_query = state["messages"][0].content
+        user_query = state["messages"][-1].content
         human_edit = state["human_edits"]
         previous_gen = "\n".join([gen.content for gen in state["messages"] if isinstance(gen, AIMessage)])
         str_human_edit = [i.content for i in human_edit]
@@ -42,14 +62,14 @@ class Nodes:
 
     def generation(self,state:ConversationState)->ConversationState:
         logger.info("--- ENTERING NODE: generation ---")
-        context = state["messages"]
+        context = state["context"]
         final_goal = state["final_goal"]
         objectives = state["objectives"]
 
         answer = self.ollama_client.planner_generation_llm_f(context, final_goal, objectives)
 
-        # state["generation"] = answer
-        # state["context"] += "\n [AI MESSAGE]: " + answer
+        state["answer"] = answer
+        state["context"] += get_buffer_string([AIMessage(content=answer)])
         state["status"] = None
         logger.info("--- EXITING NODE: generation ---")
         return state
@@ -87,6 +107,7 @@ class Nodes:
         # Interrupt for human input
         # The value passed to resume() in the CLI will be returned here
         human_input = interrupt("Is this plan okay? (Type 'yes' to proceed, or provide edits)")
+       
         
         if human_input.lower() == 'yes':
             state["status"] = "plan_ready"
@@ -97,6 +118,24 @@ class Nodes:
         logger.info(f"--- HUMAN APPROVAL STATUS: {state['status']} ---")
         logger.info("--- EXITING NODE: human_approval ---")
         return state
+
+    def workflow_choice(self, state: ConversationState) -> ConversationState:
+        logger.info("--- ENTERING NODE: workflow_choice ---")
+
+        logger.info("--- ENTERING NODE: Checking with human for workflow choice ---")
+        print("\n The choices of workflows are: ")
+        print("1. Custom planner agent")
+        print("2. Langchain deep agent\n")
+        human_input = interrupt("Choose either 1 or 2 for the choice of your workflow")
+        print('your input is ', human_input)
+        if human_input.lower() == '1':
+            state["workflow"] = "custom_agent"
+        elif human_input.lower() == '2':
+            state["workflow"] = "langchain_deep_agent"
+        else:
+            state["workflow"] = "Retry"
+        logger.info("--- EXITING NODE: workflow_choice ---")
+        return state    
 
 
     def react_agent_node(self, state: ReActState, config: RunnableConfig) -> Dict[str, Any]:
@@ -160,13 +199,59 @@ class Nodes:
             messages=messages
         )
         print("\n Tool Calls: ", tool_calls)
-        state["context"] += [AIMessage(content=final_response)]
+        state["agent_context"] += get_buffer_string([AIMessage(content=final_response)])
         state["status"] = None
         state['completed_objectives'].append(objective)
 
         
         logger.info(f"--- Agent Response: {final_response} ---")
         logger.info("--- EXITING NODE: dynamic_agent_node ---")
+
+        
+        return state
+
+    async def langchain_deep_agent(self, state: ConversationState, config: RunnableConfig) -> ConversationState:
+        """
+        Node for the langchain deep agent to call the model.
+        """
+        logger.info("--- ENTERING NODE: langchain_deep_agent_node ---")
+
+        # always get the last message as the user query
+        # TODO: always get the last human message as the user query
+        user_query = state["messages"][-1].content
+        context = state["context"]
+        # state['agent_loops'] += 1
+
+        print("\n Context: ", context)
+
+        # logger.info(f"--- Agent Loop: {state['agent_loops']} ---")
+        logger.info(f"--- Objective: {user_query} ---")
+        
+        print("\n Objective: ", user_query)
+        # brute forcing the context
+        # state["context"] += "\n [AI AGENT MESSAGE]: " + agent_context
+        agent_query = f"""
+            The users query is: {user_query}
+            The context is: {context}
+            follow the system prompt and save the files related to the objective in ./data
+            Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
+            """
+        messages = [
+            HumanMessage(content=agent_query)
+        ]
+
+        final_response,tool_calls = await self.ollama_client.dynamic_deep_agent_llm_f(
+            messages=messages
+        )
+        print("\n Tool Calls: ", tool_calls)
+        # state["messages"] = [HumanMessage(content=user_query), AIMessage(content=final_response)]
+        state["context"] += "\n" + get_buffer_string([HumanMessage(content=user_query), AIMessage(content=final_response)])
+        state["status"] = None
+        # state['completed_objectives'].append(objective)
+
+        
+        logger.info(f"--- Agent Response: {final_response} ---")
+        logger.info("--- EXITING NODE: langchain_deep_agent_node ---")
 
         
         return state

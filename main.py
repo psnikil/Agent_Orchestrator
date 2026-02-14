@@ -1,3 +1,4 @@
+from langchain_core.messages import AIMessage
 import os
 import uuid
 import asyncio
@@ -81,10 +82,11 @@ async def main():
     session_id = thread_id[:8]
     orchestrator_logger = OrchestratorLogger(session_id)
     app = await create_graph(logger=orchestrator_logger)
-    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 100}
+    config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 500}
     
     context = ""
     last_generation = ""
+    messages = []
 
     while True:
         try:
@@ -98,10 +100,10 @@ async def main():
             
             if not user_input:
                 continue
-
+            messages.append(HumanMessage(content=user_input))
             # Interact with the graph
             initial_state = {
-                "messages": [HumanMessage(content=user_input)],
+                "messages": messages,
                 "final_goal": "", 
                 "agent_context": "", 
                 "current_objective": "", 
@@ -115,15 +117,15 @@ async def main():
             }
             
             final_state = await run_interaction(app, initial_state, config, orchestrator_logger)
-
+            print(final_state)
             # Process final results
-            if "generation" in final_state and final_state["generation"]:
-                last_generation = final_state["generation"]
+            if 'answer' in final_state and final_state["answer"]:
+                last_generation = final_state["answer"]
                 print(f"\n[Assistant]: {last_generation}")
                 print(f"\n[Context] in state: {final_state['context']}")
-                final_state['context'] += "\n[AI MESSAGE]: " + last_generation
-            context = final_state['context']
-            print(f"\nContexts: {context}")
+                # final_state['context'] += "\n[AI MESSAGE]: " + last_generation
+            context += final_state['context']
+            messages.append(AIMessage(content=final_state['answer']))
             
         except KeyboardInterrupt:
             if last_generation:
