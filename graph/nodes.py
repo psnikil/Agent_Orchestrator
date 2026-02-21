@@ -1,3 +1,4 @@
+from agents.researcher import DeepResearchAgent
 from aiohttp.web_routedef import get
 import json
 from typing import Dict, Any, Literal
@@ -8,11 +9,16 @@ from langchain_core.messages import SystemMessage, BaseMessage,HumanMessage,AIMe
 import logging
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
+
+from agents.util_agents import UtilAgents
+
 logger = logging.getLogger("graph.nodes")
 
 class Nodes:
     def __init__(self, state: ConversationState | None = None):
-        self.ollama_client = OllamaClient()
+        self.provider = 'ollama'
+        self.agents = UtilAgents(self.provider)
+        self.deep_researcher_agent = DeepResearchAgent(self.provider)
         self.state = state
 
     def chat(self, state: ConversationState) -> ConversationState:
@@ -23,7 +29,7 @@ class Nodes:
         print(f"The chat input query: {user_query}")
         print(f"The chat input chat context: {chat_history}")
 
-        answer = self.ollama_client.chat_llm_f(user_query, chat_history)
+        answer = self.agents.chat_llm_f(user_query, chat_history)
         print('the response is', answer)
         updated_context = get_buffer_string([HumanMessage(content=user_query), AIMessage(content=answer)])
         # state["messages"] = [HumanMessage(content=user_query), AIMessage(content=answer)]
@@ -41,7 +47,7 @@ class Nodes:
         human_edit = state["human_edits"]
         previous_gen = "\n".join([gen.content for gen in state["messages"] if isinstance(gen, AIMessage)])
         str_human_edit = [i.content for i in human_edit]
-        decompose = self.ollama_client.planner_decompose_llm_f(
+        decompose = self.agents.planner_decompose_llm_f(
             query=user_query, 
             human_edit=str_human_edit, 
             previous_generation=previous_gen
@@ -66,7 +72,7 @@ class Nodes:
         final_goal = state["final_goal"]
         objectives = state["objectives"]
 
-        answer = self.ollama_client.planner_generation_llm_f(context, final_goal, objectives)
+        answer = self.agents.planner_generation_llm_f(context, final_goal, objectives)
 
         state["answer"] = answer
         state["context"] += get_buffer_string([AIMessage(content=answer)])
@@ -195,7 +201,7 @@ class Nodes:
             HumanMessage(content=agent_query)
         ]
 
-        final_response,tool_calls = await self.ollama_client.dynamic_agent_llm_f(
+        final_response,tool_calls = await self.agents.dynamic_agent_llm_f(
             messages=messages
         )
         print("\n Tool Calls: ", tool_calls)
@@ -240,7 +246,7 @@ class Nodes:
             HumanMessage(content=agent_query)
         ]
 
-        final_response,tool_calls = await self.ollama_client.dynamic_deep_agent_llm_f(
+        final_response,tool_calls = await self.agents.dynamic_deep_agent_llm_f(
             messages=messages
         )
         print("\n Tool Calls: ", tool_calls)
@@ -252,6 +258,51 @@ class Nodes:
         
         logger.info(f"--- Agent Response: {final_response} ---")
         logger.info("--- EXITING NODE: langchain_deep_agent_node ---")
+
+        
+        return state
+
+    def deep_research_agent(self, state: ConversationState, config: RunnableConfig) -> ConversationState:
+        """
+        Node for the deep research agent to call the model.
+        """
+        logger.info("--- ENTERING NODE: deep_research_agent_node ---")
+
+        # always get the last message as the user query
+        # TODO: always get the last human message as the user query
+        user_query = state["messages"][-1].content
+        context = state["context"]
+        # state['agent_loops'] += 1
+
+        print("\n Context: ", context)
+
+        # logger.info(f"--- Agent Loop: {state['agent_loops']} ---")
+        logger.info(f"--- Objective: {user_query} ---")
+        
+        print("\n Objective: ", user_query)
+        # brute forcing the context
+        # state["context"] += "\n [AI AGENT MESSAGE]: " + agent_context
+        agent_query = f"""
+            The users query is: {user_query}
+            The context is: {context}
+            follow the system prompt and save the files related to the objective in ./data
+            Do not forget to save progress of objects in ./.artificats/completion.md and notes/findings in ./.artificats/scratchpad.md
+            """
+        messages = [
+            HumanMessage(content=agent_query)
+        ]
+
+        answer = self.deep_researcher_agent.deep_researcher_llm_f(
+            query=agent_query
+        )
+        # state["messages"] = [HumanMessage(content=user_query), AIMessage(content=final_response)]
+        state["context"] += "\n" + get_buffer_string([HumanMessage(content=user_query), AIMessage(content=answer)])
+        state["status"] = None
+        # state['completed_objectives'].append(objective)
+
+        
+        logger.info(f"--- Agent Response: {answer} ---")
+        logger.info("--- EXITING NODE: deep_research_agent_node ---")
 
         
         return state

@@ -1,10 +1,10 @@
-from typing import Dict, Any, Literal, Optional
+from typing import  Literal, Optional
 
-from graph.graph_data_models import GraphState, ReActState, ConversationState
-from services.ollama_data_models import OrchDecompose
-from services.ollama_client import OllamaClient
+from graph.graph_data_models import ReActState, ConversationState
 import logging
 
+
+from agents.router_agents import RouterAgents
 from utils.logger import OrchestratorLogger
 
 logger = logging.getLogger("graph.router")
@@ -13,7 +13,7 @@ logger = logging.getLogger("graph.router")
 class Router:
     def __init__(self, logger: Optional[OrchestratorLogger] = None):
 
-        self.ollama_client = OllamaClient()
+        self.router_agents = RouterAgents()
         self.orchestrator_logger = logger
 
     def router(self, state: ConversationState) -> str:
@@ -23,7 +23,7 @@ class Router:
 
         print(f"The router input query: {query}")
 
-        route = self.ollama_client.planner_router_llm_f(query)
+        route = self.router_agents.planner_router_llm_f(query, state["context"])
 
         # if "route_taken" not in state or state["route_taken"] is None:
         #     state["route_taken"] = []
@@ -66,7 +66,7 @@ class Router:
 
         print(f"The edit files router input query: {query}")
 
-        route = self.ollama_client.edit_files_router_llm_f(query)
+        route = self.router_agents.edit_files_router_llm_f(query)
         
         if self.orchestrator_logger:
             self.orchestrator_logger.log_state("EDIT FILES ROUTER", state, is_router=True)
@@ -82,7 +82,7 @@ class Router:
         print(f"The chat router input query: {user_query}")
         print(f"The chat router input chat context: {chat_history}")
 
-        route = self.ollama_client.chat_router_llm_f(user_query, chat_history)
+        route = self.router_agents.chat_router_llm_f(user_query, chat_history)
         
         if self.orchestrator_logger:
             self.orchestrator_logger.log_state("CHAT ROUTER", state, is_router=True)

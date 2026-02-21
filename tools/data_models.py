@@ -75,3 +75,7 @@ class RunSkillArgs(BaseModel):
 class WebSearchArgs(BaseModel):
     query: str = Field(..., description="The search query or topic to look up.")
     context: Optional[str] = Field(None, description="Additional context or background information to help optimize the search query for better results.")
+
+# --- Think Tools ---
+class ThinkArgs(BaseModel):
+    reflection: str = Field(..., description="Your detailed reflection on research progress, findings, gaps, and next steps.")

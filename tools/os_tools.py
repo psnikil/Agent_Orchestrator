@@ -78,13 +78,14 @@ class UbuntuOSTools:
         parse_docstring=True, 
         args_schema=SearchOSFilesArgs,
         description="""Searches for files on the system using the 'find' command.
+        Always use absolute paths for search_path.
         Examples:
-        - PDFs: search_files(pattern="*.pdf", search_path="/home/user/Documents")
-        - Configs: search_files(pattern="config.yaml", search_path=".")
+        - PDFs: os_search_files(pattern="*.pdf", search_path="/home/user/Documents")
+        - Configs: os_search_files(pattern="config.yaml", search_path=".")
         
-        When to use: Powerful for locating files across large directory structures."""
+        When to use: Powerful for locating files across large directory structures. ONLY use when searching for files outside the suers workspace."""
     )
-    def search_files(pattern: str, search_path: str = ".") -> str:
+    def os_search_files(pattern: str, search_path: str = ".") -> str:
         """Searches for files on the system."""
         args = SearchOSFilesArgs(pattern=pattern, search_path=search_path)
         try:
@@ -201,9 +202,9 @@ class WindowsOSTools:
         parse_docstring=True, 
         args_schema=SearchOSFilesArgs,
         description="""Searches for files on Windows.
-        Example: search_files(pattern="*.docx", search_path="C:\\\\Users")"""
+        Example: os_search_files(pattern="*.docx", search_path="C:\\\\Users")"""
     )
-    def search_files(pattern: str, search_path: str = ".") -> str:
+    def os_search_files(pattern: str, search_path: str = ".") -> str:
         """Searches for files on Windows."""
         args = SearchOSFilesArgs(pattern=pattern, search_path=search_path)
         try:

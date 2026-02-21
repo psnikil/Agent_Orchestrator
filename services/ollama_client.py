@@ -789,8 +789,6 @@ class OllamaClient(BaseSettings):
         return llm.bind(system_prompt=system_prompt)
 
 
-        EditFilesRouteQuery
-
     def chat_llm_f(self,query: str, context: str)-> str: 
 
         chat_llm = ChatOllama(

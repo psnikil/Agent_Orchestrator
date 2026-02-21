@@ -33,7 +33,7 @@ def get_deep_agent_tools():
         UbuntuOSTools.open_browser,
         UbuntuOSTools.open_app,
         UbuntuOSTools.take_screenshot,
-        UbuntuOSTools.search_files,
+        UbuntuOSTools.os_search_files,
         UbuntuOSTools.download_file,
         run_python_code,
         list_skills,

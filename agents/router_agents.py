@@ -1,0 +1,119 @@
+
+
+from agents.agent_data_models import OrchRouteQuery,EditFilesRouteQuery,ChatRouterQuery
+from langchain_core.prompts import ChatPromptTemplate
+import os
+from typing import Literal
+from pydantic import BaseModel, Field
+from services.llm_client.llm_client import LLMClient
+from typing import Union,Literal,Dict,Any
+from agents.prompts.router_prompts import DECOMPOSE_ROUTER_SYS_PROMPT,EDIT_FILES_ROUTER_SYS_PROMPT
+
+from dotenv import load_dotenv
+load_dotenv()
+
+class RouterAgents:
+
+    router_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
+    chat_router_llm: str = Field(default_factory=lambda: os.getenv("CHAT_ROUTER_LLM", 'llama3.1:8b'))
+
+
+    def __init__(self,provider: Literal["ollama","openai","anthropic"],**values):
+        self.llm_client = LLMClient()
+        self.provider = provider
+        self.language_model = os.getenv("DEFAULT_OLLAMA_MODEL", 'llama3.1:8b')
+        super().__init__(**values)
+        
+
+        # this is a router to decide whether to decompose the task or require more information
+    def planner_router_llm_f(self,query: str, chat_context: str|None = "")-> Union[OrchRouteQuery, Dict[str, Any]]:
+        router_llm = self.llm_client.get_llm(
+                provider=self.provider,
+                model=self.router_llm, # this the default value
+                temperature=0,
+                reasoning=None
+                )
+        
+        structured_llm_router = router_llm.with_structured_output(OrchRouteQuery)
+
+        system_prompt = DECOMPOSE_ROUTER_SYS_PROMPT
+
+        human_message = "User query: {query} \n chat context: {chat_context}"
+
+        router_prompt = ChatPromptTemplate.from_messages(
+            [
+                ('system',system_prompt),
+                ('human',human_message)
+            ]
+        )
+
+        question_router = router_prompt | structured_llm_router
+
+        route = question_router.invoke(
+            {"query": query, "chat_context": chat_context}
+        )
+
+        return route
+
+    # this is a router to decide wether the task require the editing of files or not
+    def edit_files_router_llm_f(self,query: str)-> Union[EditFilesRouteQuery, Dict[str, Any]]:
+        router_llm = self.llm_client.get_llm(
+                provider=self.provider,
+                model=self.router_llm,
+                temperature=0,
+                reasoning=None
+            )
+        
+        structured_llm_router = router_llm.with_structured_output(EditFilesRouteQuery)
+
+        system_prompt = EDIT_FILES_ROUTER_SYS_PROMPT
+
+        human_message = "Plan to analyze: {query}"
+
+        router_prompt = ChatPromptTemplate.from_messages(
+            [
+                ('system',system_prompt),
+                ('human',human_message)
+            ]
+        )
+
+        question_router = router_prompt | structured_llm_router
+
+        route = question_router.invoke(
+            {"query": query}
+        )
+
+        return route
+
+    def chat_router_llm_f(self,query: str, context: str)-> Union[ChatRouterQuery, Dict[str, Any]]:
+
+            chat_router_llm = self.llm_client.get_llm(
+                    provider=self.provider,
+                    model=self.chat_router_llm,
+                    temperature=0,
+                    reasoning=None
+                )
+            
+            structured_llm_router = chat_router_llm.with_structured_output(ChatRouterQuery)
+            
+            system_prompt = """
+            """
+
+            user_message = "The user query is: {query}\n The chat history is: {context}"
+        
+            router_prompt = ChatPromptTemplate.from_messages(
+                [
+                    ("system", system_prompt),
+                    ("human", user_message),
+                ]
+            )
+
+            chat_router = router_prompt | structured_llm_router
+
+            route = chat_router.invoke(
+                {"query": query, "context": context}
+            )
+
+            return route   
+
+            
