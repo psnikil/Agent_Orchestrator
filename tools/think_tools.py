@@ -22,6 +22,9 @@ from tools.data_models import ThinkArgs
     2. Gap assessment - What crucial information is still missing?
     3. Quality evaluation - Do I have sufficient evidence/examples for a good answer?
     4. Strategic decision - Should I continue searching or provide my answer?
+
+    Don Nots
+    1. Do not return the tool call in the reflection
     
     Returns:
         Confirmation that reflection was recorded for decision-making
@@ -29,4 +32,5 @@ from tools.data_models import ThinkArgs
     
 )
 def think_tool(reflection: str) -> str:
+    reflection = str(reflection).strip()
     return f"Reflection recorded: {reflection}"

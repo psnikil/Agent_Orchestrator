@@ -1,3 +1,5 @@
+import IPython.core.debugger_backport
+from deepagents.middleware.summarization import SummarizationMiddleware
 from deepagents import create_deep_agent
 from services.llm_client.llm_client import LLMClient
 import os
@@ -19,6 +21,7 @@ from langchain.agents import create_agent
 from tools.file_tools import create_file, delete_file, write_file, rename_file, move_file, list_files
 from tools.web_tools import web_search_duckduckgo, web_search_tavily
 import os
+from deepagents.backends import FilesystemBackend
 from langchain_tavily import TavilySearch
 from langchain.chat_models import init_chat_model
 from langchain.agents.middleware import TodoListMiddleware, LLMToolSelectorMiddleware, ToolCallLimitMiddleware, ToolRetryMiddleware, ModelRetryMiddleware
@@ -44,7 +47,7 @@ class DeepResearchAgent:
         self.provider = provider
         self.language_model = os.getenv("DEFAULT_OLLAMA_MODEL", 'llama3.1:8b')
         self.max_concurrent_research_units = 3
-        self.max_researcher_iterations = 10
+        self.max_researcher_iterations = 3
         # Get current date
         self.current_date = datetime.now().strftime("%Y-%m-%d")
 
@@ -85,19 +88,25 @@ class DeepResearchAgent:
             "system_prompt": RESEARCHER_INSTRUCTIONS.format(date=self.current_date),
             "tools": [tavily_search, think_tool],
         }
-
+        root = os.path.abspath("./")
+        print(f'the root dir is {root}')
         # Create the agent
         agent = create_deep_agent(
             model=researcher_llm,
             system_prompt=system_prompt,
             tools=[tavily_search, think_tool],
             subagents=[research_sub_agent],
+            backend=FilesystemBackend(
+                root_dir=root,
+                virtual_mode=True
+            ),
             middleware=[
                 # RAGToolSelectorMiddleware(
                 # LLMToolSelectorMiddleware(
                 #     model=tool_llm,
                 #     max_tools=5,
                 # ),
+                ToolCallLimitMiddleware(tool_name="tavily_search",thread_limit=15, run_limit=15, exit_behavior="end"),
                 ToolRetryMiddleware(
                     max_retries=3,
                     backoff_factor=2.0,
@@ -106,7 +115,7 @@ class DeepResearchAgent:
                 ModelRetryMiddleware(
                     max_retries=2,
                 ),
-            ]
+            ],
         )
         
         result = agent.invoke(

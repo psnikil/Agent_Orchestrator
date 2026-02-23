@@ -1,0 +1,1 @@
+Compare the efficacy and safety profiles of mRNA vaccines versus traditional protein subunit vaccines for emerging infectious diseases, focusing on data from 2020-2025 clinical trials. Include regulatory approval timelines and manufacturing scalability considerations.
