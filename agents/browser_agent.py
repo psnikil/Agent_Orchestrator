@@ -1,13 +1,19 @@
-
 import os
-from typing import Literal
+from typing import Literal, Optional
+from datetime import datetime
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain.agents import create_agent
+from langchain.agents.middleware import ToolRetryMiddleware, ModelRetryMiddleware
 from deepagents import create_deep_agent
+from deepagents.backends import FilesystemBackend
 
 from services.llm_client.llm_client import LLMClient
-from agents.prompts.browser_agent_prompt import BROWSER_AGENT_SYS_PROMPT
+from tools.think_tools import think_tool
+from agents.prompts.browser_agent_prompt import (
+    BROWSER_AGENT_SYS_PROMPT,
+    BROWSER_EXPLORE_INSTRUCTIONS,
+    BROWSER_SUBAGENT_DELEGATION_INSTRUCTIONS
+)
 
 class BrowserAgent:
 
@@ -19,6 +25,8 @@ class BrowserAgent:
         self.llm_client = LLMClient()
         self.provider = provider
         self.language_model = os.getenv("DEFAULT_OLLAMA_MODEL", 'llama3.1:8b')
+        self.max_browser_iterations = 5
+        self.current_date = datetime.now().strftime("%Y-%m-%d")
         self.mcp_client = MultiServerMCPClient({
             "playwright": {
                 "transport": "stdio",
@@ -29,7 +37,7 @@ class BrowserAgent:
             }
         })
 
-    async def browser_agent_llm_f(self, query: str, context: str) -> str:
+    async def browser_agent_llm_f(self, query: str, context: Optional[str] = None) -> str:
         mcp_tools = await self.mcp_client.get_tools()
 
         # Catch MCP tool exceptions gracefully and send error back to the agent
@@ -39,13 +47,52 @@ class BrowserAgent:
         browser_llm = self.llm_client.init_ollama(
             model=self.browser_llm,
             temperature=0,
-            reasoning=True,
-            num_ctx=96000
+            reasoning=False,
+            num_ctx=96000,
+            stream=False,
+            
         )
+
+        system_prompt = (
+            BROWSER_AGENT_SYS_PROMPT
+            + "\n\n"
+            + "=" * 80
+            + "\n\n"
+            + BROWSER_SUBAGENT_DELEGATION_INSTRUCTIONS.format(
+                max_browser_iterations=self.max_browser_iterations,
+            )
+        )
+
+        # Create explore sub-agent
+        explore_sub_agent = {
+            "name": "explore-agent",
+            "description": "Delegate precise web exploration tasks to this browser sub-agent. Keep the task atomic. Use it to navigate the web, extract accessibility trees, and interact with web elements.",
+            "system_prompt": BROWSER_EXPLORE_INSTRUCTIONS.format(date=self.current_date),
+            "tools": mcp_tools + [think_tool],
+        }
+
+        root = os.path.abspath("./")
+
+        # Create the agent
         browser_agent = create_deep_agent(
             model=browser_llm,
-            tools=mcp_tools,
-            system_prompt=BROWSER_AGENT_SYS_PROMPT
+            system_prompt=system_prompt,
+            tools=[think_tool],
+            subagents=[explore_sub_agent],
+            backend=FilesystemBackend(
+                root_dir=root,
+                virtual_mode=True
+            ),
+            middleware=[
+                ToolRetryMiddleware(
+                    max_retries=3,
+                    backoff_factor=2.0,
+                    initial_delay=1.0,
+                ),
+                ModelRetryMiddleware(
+                    max_retries=2,
+                ),
+            ],
         )
 
         response = await browser_agent.ainvoke({
@@ -62,7 +109,7 @@ if __name__ == "__main__":
     browser_agent = BrowserAgent("ollama")
     response = browser_agent.browser_agent_llm_f("can you browser through https://www.uniqlo.com/uk/en/ and tell me what are the new arrivals for men?", "")
     print(response)
-
+    
 
 
         

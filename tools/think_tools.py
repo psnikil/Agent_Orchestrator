@@ -6,22 +6,22 @@ from tools.data_models import ThinkArgs
 @tool(
     parse_docstring=True, 
     args_schema=ThinkArgs,
-    description="""Tool for strategic reflection on research progress and decision-making.
+    description="""Tool for strategic reflection on task progress and decision-making.
 
-    Use this tool after each search to analyze results and plan next steps systematically.
-    This creates a deliberate pause in the research workflow for quality decision-making.
+    Use this tool ONLY after gathering information for the given task and use the tool to analyze results and plan next steps systematically.
+    This creates a deliberate pause in the task workflow for quality decision-making.
 
     When to use:
-    - After receiving search results: What key information did I find?
+    - After information about the task has been gathered: What key information did I find?
     - Before deciding next steps: Do I have enough to answer comprehensively?
-    - When assessing research gaps: What specific information am I still missing?
-    - Before concluding research: Can I provide a complete answer now?
+    - When assessing gaps/issues in the gathered information: What specific information am I still missing/ what are the issues or errors I am facing?
+    - Before concluding task tool use: Can I provide a complete answer now?
 
     Reflection should address:
     1. Analysis of current findings - What concrete information have I gathered?
-    2. Gap assessment - What crucial information is still missing?
-    3. Quality evaluation - Do I have sufficient evidence/examples for a good answer?
-    4. Strategic decision - Should I continue searching or provide my answer?
+    2. Gap assessment - What crucial information is still missing/ issue or errors are present?
+    3. Quality evaluation - Do I have sufficient information for a good answer?
+    4. Strategic decision - what should I do next? (use another tool or provide my answer?)
 
     Don Nots
     1. Do not return the tool call in the reflection
