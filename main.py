@@ -32,7 +32,7 @@ else:
     
 
 os.environ["LANGSMITH_TRACING_V2"] = os.getenv("LANGSMITH_TRACING_V2")
-os.environ["LANGSMITH_API_KEY"] = os.environ.get("LANGSMITH_API_KEY") #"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"
+os.environ["LANGSMITH_API_KEY"] = os.environ.get("LANGSMITH_API_KEY") 
 os.environ["LANGSMITH_PROJECT"] = os.environ.get("LANGSMITH_PROJECT")
 os.environ["LANGSMITH_ENDPOINT"] = os.environ.get("LANGSMITH_ENDPOINT")
 
