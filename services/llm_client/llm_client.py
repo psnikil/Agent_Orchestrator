@@ -68,7 +68,7 @@ class LLMClient:
         """Initialize an Ollama model."""
         if ChatOllama is None:
             raise ImportError("langchain-ollama is not installed. Please install it to use Ollama.")
-        print(f"the kwargs are {kwargs}")
+        # print(f"the kwargs are {kwargs}")
         params = {
             "model": kwargs.get("model", self.config.OLLAMA_MODEL),
             "temperature": kwargs.get("temperature", self.config.OLLAMA_TEMPERATURE),
@@ -77,7 +77,7 @@ class LLMClient:
     }
 
         params.update(kwargs)
-        print(f"Initializing Ollama model: {params['model']}")
+        # print(f"Initializing Ollama model: {params['model']}")
         logger.info(f"Initializing Ollama model: {params['model']}")
         return ChatOllama(**params)
 

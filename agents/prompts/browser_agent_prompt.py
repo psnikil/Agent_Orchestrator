@@ -93,9 +93,11 @@ Your final report to the user must be concise and include:
 - Ensure all brackets and braces are closed.
 - Do not stop generation before completing the JSON object.
 
+
 # CRITICAL
 - Results of each task has to be saved at `/.artifacts/scratchpad.md` using the 
 - Final results of containing the instruction as well as the endpoints should be saved at `/.artifacts/web_agent.md`.
+- The ToDo list must contain reading and writing to the scratchpad and web_agent files as tasks
 """
 
 BROWSER_EXPLORE_INSTRUCTIONS = """You are a highly specialized Data Privacy and Account Deletion browser automation sub-agent (explore agent). For context, today's date is {date}.
