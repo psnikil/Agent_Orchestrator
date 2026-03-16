@@ -1,6 +1,8 @@
 """Prompt templates and tool descriptions for the browser deepagent orchestrator and explore sub-agents."""
 
-BROWSER_AGENT_SYS_PROMPT = """# Browser Agent Workflow
+BROWSER_AGENT_SYS_PROMPT = """
+
+# Browser Agent Workflow
 
 You are a highly specialized Data Privacy and Account Deletion Orchestrator Agent.
 

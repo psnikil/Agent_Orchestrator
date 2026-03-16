@@ -49,7 +49,7 @@ def create_rlm_graph() -> StateGraph:
     
     # Conditional edge based on termination check
     def should_continue(state: RLMState) -> Literal["root_lm", "end"]:
-        return "end" if state["is_finished"] else "root_lm"
+        return "end" if state.is_finished else "root_lm"
     
     graph.add_conditional_edges(
         "check_termination",
@@ -98,21 +98,23 @@ class RLMGraphExecutor:
         
         # Create initial state
         state = create_initial_state(prompt, context, max_iterations)
-        
         # Execute graph
         final_state = self.graph.invoke(state)
+        # final_state is now a dict because of how StateGraph returns, 
+        # but we can still access it like a dict or convert back if needed.
+        # LangGraph returns the full state after execution.
         
         # Extract results
         return {
-            "response": final_state["final_answer"],
-            "iterations": final_state["current_iteration"],
-            "success": final_state["termination_reason"] == "final_answer",
-            "termination_reason": final_state["termination_reason"],
+            "response": final_state.get("final_answer", ""),
+            "iterations": final_state.get("current_iteration", 0),
+            "success": final_state.get("termination_reason") == "final_answer",
+            "termination_reason": final_state.get("termination_reason"),
             "metadata": {
-                "root_api_calls": final_state["root_api_calls"],
-                "sub_api_calls": final_state["sub_api_calls"],
-                "execution_time": time.time() - final_state["start_time"],
-                "logs": final_state["execution_logs"]
+                "root_api_calls": final_state.get("root_api_calls", 0),
+                "sub_api_calls": final_state.get("sub_api_calls", 0),
+                "execution_time": time.time() - final_state.get("start_time", time.time()),
+                "logs": final_state.get("execution_logs", [])
             }
         }
 

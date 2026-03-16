@@ -1,3 +1,4 @@
+from tools.data_models import DDGSearchArgs
 import os
 from typing import Optional, List
 from langchain.tools import tool
@@ -57,19 +58,19 @@ def web_search_brave(query: str, context: Optional[str] = None) -> str:
 
 @tool(
     parse_docstring=True, 
-    args_schema=WebSearchArgs,
+    args_schema=DDGSearchArgs,
     description="""Performs a web search using DuckDuckGo with automated content extraction.
     Example: web_search_duckduckgo(query="python 3.12 release notes")
     
     When to use: Ideal for in-depth research when raw page content is needed."""
 )
-def web_search_duckduckgo(query: str, context: Optional[str] = None) -> str:
+def web_search_duckduckgo(query: str, context: Optional[str] = None, **kwargs) -> str:
     """Performs a web search using DuckDuckGo."""
-    args = WebSearchArgs(query=query, context=context)
-    optimized_query = _optimize_query(args.query, args.context)
+    args = DDGSearchArgs(query=query, **kwargs)
+    optimized_query = _optimize_query(args.query)
     # Use wrapper to get results as list of dicts
     wrapper = DuckDuckGoSearchAPIWrapper()
-    results = wrapper.results(optimized_query, max_results=3)
+    results = wrapper.results(optimized_query, max_results=args.max_results, source=args.source)
     
     enhanced_results = []
     for res in results:

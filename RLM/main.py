@@ -1,15 +1,25 @@
 
 from RLM.graph import create_rlm_graph,RLMGraphExecutor
-
+import pymupdf
+import os
 
 if __name__ == "__main__":
     
+
+    data_folder_path = "./data/lucio_dataset/"
+    file_name = "1649061896992.PDF"
+    doc_path = os.path.join(data_folder_path, file_name)
+    print(f'the path of the document is {doc_path}')
     # Initialize executor
     executor = RLMGraphExecutor(
-        model_name="gpt-5-mini",
+        model_name="qwen2.5:14b-instruct",
         verbose=True
     )
-    
+    large_document = []
+    doc = pymupdf.open(filename=doc_path)
+    for page in doc:
+        large_document.append("Page Number: "+str(page.number)+"\n"+page.get_text()+"\n\n")
+    print(f'the size of the large document is {len(large_document)}')
     # Example document
     sample_context = """
     Machine Learning Fundamentals:
@@ -35,13 +45,13 @@ if __name__ == "__main__":
     Chapter 5: Evaluation Metrics
     Important metrics for evaluating ML models include accuracy, precision,
     recall, F1-score, AUC-ROC, and cross-validation.
-    """ * 50  # Repeat to simulate larger document
+    """ * 15  # Repeat to simulate larger document
     
     # Execute
     result = executor.execute(
-        prompt="What are the main topics and key techniques discussed in this document about machine learning?",
-        context=sample_context,
-        max_iterations=5
+        prompt="Can you tell me all the directors in the Nomination Remuneration Committee and information related to the committe?",
+        context=large_document,
+        max_iterations=10
     )
     
     # Print results

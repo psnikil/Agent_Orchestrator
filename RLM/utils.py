@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional,List
 import re
 import time
 from services.llm_client.llm_client import LLMClient
@@ -29,9 +29,9 @@ def _format_state_summary(state: RLMState) -> str:
     summary_parts = []
     
     # Show REPL variables
-    if state["repl_namespace"]:
+    if state.repl_namespace:
         summary_parts.append("REPL Variables:")
-        for key, value in state["repl_namespace"].items():
+        for key, value in state.repl_namespace.items():
             if isinstance(value, str):
                 preview = value[:100] + "..." if len(value) > 100 else value
                 summary_parts.append(f"  {key} = \"{preview}\"")
@@ -41,11 +41,11 @@ def _format_state_summary(state: RLMState) -> str:
                 summary_parts.append(f"  {key} = {type(value).__name__}")
     
     # Show last execution result
-    if state["last_execution_output"]:
-        summary_parts.append(f"\nLast Output: {state['last_execution_output'][:200]}")
+    if state.last_execution_output:
+        summary_parts.append(f"\nLast Output: {state.last_execution_output[:200]}")
     
-    if state["last_execution_error"]:
-        summary_parts.append(f"\nLast Error: {state['last_execution_error']}")
+    if state.last_execution_error:
+        summary_parts.append(f"\nLast Error: {state.last_execution_error}")
     
     return "\n".join(summary_parts) if summary_parts else ""
 
@@ -83,25 +83,19 @@ def _get_safe_builtins() -> dict:
 def _create_llm_query_function(context: str, state: RLMState):
     """
     Create llm_query function for use in REPL
-    
-    This would be called from within the generated code like:
-        result = llm_query("Summarize this section", context[0:5000])
     """
     
     def llm_query(query: str, context_subset: Optional[str] = None) -> str:
         """Recursive LM query function"""
-        
-        # Use provided context or full context
+        print("_______________In Sub LLM________________")
         effective_context = context_subset or context
 
         llm_client = LLMClient()
-        
-        # Create simple completion
         llm = llm_client.init_ollama(
-            model="gpt-oss:20b",
+            model="qwen3:14b",
             temperature=0,
-            reasoning=True,
-            num_ctx=96000
+            reasoning=False,
+            num_ctx=40000
         )
         
         response = llm.invoke([
@@ -111,18 +105,21 @@ def _create_llm_query_function(context: str, state: RLMState):
             },
             {
                 "role": "user",
-                "content": f"Context:\n{effective_context[:5000]}\n\nQuestion: {query}"
+                "content": f"Context:\n{effective_context}\n\nQuestion: {query}"
             }
         ])
         
-        state["sub_api_calls"] += 1
+        # In a real LangGraph setup with Pydantic, we'd need a way to bubble this up
+        # For now, we update the state object directly since it's passed by reference
+        state.sub_api_calls += 1
+        print("_______________End Sub LLM_______________")
         return response.content
     
     return llm_query
 
 def create_initial_state(
     prompt: str,
-    context: str,
+    context: str | List[str],
     max_iterations: int = 10
     ) -> RLMState:
         """Create initial RLMState for graph execution"""
