@@ -54,7 +54,7 @@ user_query: "I want to book a flight from New York to Tokyo next month and also 
 previous_generation: []  
 human_edit: []  
 Output:  
-{  
+{{  
     "query": "I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly.",  
     "objectives": [  
     "Research on best travel dates and prices for flights from New York to Tokyo next month.",  
@@ -64,7 +64,7 @@ Output:
     ],  
 >    "context": "User: I want to book a flight from New York to Tokyo next month and also need a hotel that is pet‑friendly.",  
     "final_goal": "Secure a complete travel itinerary that includes a flight from New York to Tokyo for the next month and a pet‑friendly hotel in Tokyo, with confirmed dates, times, and prices."  
-}  
+}} 
 ```  
 
 **Edge Cases**  

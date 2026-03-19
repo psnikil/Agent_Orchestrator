@@ -9,10 +9,10 @@ from graph.nodes import Nodes
 from graph.router import Router
 from utils.logger import OrchestratorLogger
 
-async def create_graph(logger: OrchestratorLogger = None):
+def create_graph(logger: OrchestratorLogger = None, provider: str = 'ollama'):
     # Initialize components
-    node_handler = Nodes()
-    router_handler = Router(logger=logger)
+    node_handler = Nodes(provider=provider)
+    router_handler = Router(logger=logger, provider=provider)
 
     # Define the graph
     workflow = StateGraph(ConversationState)

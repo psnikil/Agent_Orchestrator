@@ -11,9 +11,9 @@ logger = logging.getLogger("graph.router")
 
 # Routers should never modify the state
 class Router:
-    def __init__(self, logger: Optional[OrchestratorLogger] = None):
+    def __init__(self, logger: Optional[OrchestratorLogger] = None, provider: str = 'ollama'):
 
-        self.router_agents = RouterAgents()
+        self.router_agents = RouterAgents(provider=provider)
         self.orchestrator_logger = logger
 
     def router(self, state: ConversationState) -> str:
@@ -78,9 +78,6 @@ class Router:
         logger.info("--- ENTERING CHAT ROUTER ---")
         user_query = state["messages"][-1].content
         chat_history = state["context"]
-
-        print(f"The chat router input query: {user_query}")
-        print(f"The chat router input chat context: {chat_history}")
 
         route = self.router_agents.chat_router_llm_f(user_query, chat_history)
         

@@ -818,7 +818,6 @@ class OllamaClient(BaseSettings):
                     | chat_llm
                     | StrOutputParser()
                     )
-        print("the chain ", chat_chain)
         answer = chat_chain.invoke({
             "persona": "polite and helpful assistant",
             "goal": "to chat with the user, if there is a question, answer it. Be polite and accurate",

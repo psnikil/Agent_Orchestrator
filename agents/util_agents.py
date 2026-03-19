@@ -30,11 +30,11 @@ load_dotenv()
 
 class UtilAgents:
 
-    decompose_llm: str = Field(default_factory=lambda: os.getenv("DECOMPOSE_LLM", 'gpt-oss:20b'))
-    generation_llm: str = Field(default_factory=lambda: os.getenv("ROUTER_LLM", 'llama3.1:8b'))
-    dynamic_agent_llm: str = Field(default_factory=lambda: os.getenv("DYNAMIC_AGENT_LLM", 'gpt-oss:20b'))
-    chat_llm: str = Field(default_factory=lambda: os.getenv("CHAT_LLM", 'gpt-oss:20b'))
-    tool_llm: str = Field(default_factory=lambda: os.getenv("TOOL_LLM", 'llama3.1:8b'))
+    decompose_llm =os.getenv("DECOMPOSE_LLM", 'gpt-oss:20b')
+    generation_llm = os.getenv("ROUTER_LLM", 'llama3.1:8b')
+    dynamic_agent_llm = os.getenv("DYNAMIC_AGENT_LLM", 'gpt-oss:20b')
+    chat_llm = os.getenv("CHAT_LLM", 'gpt-oss:20b')
+    tool_llm = os.getenv("TOOL_LLM", 'llama3.1:8b')
 
     def __init__(self,provider: Literal["ollama","openai","anthropic"],**values):
         self.llm_client = LLMClient()
@@ -45,7 +45,7 @@ class UtilAgents:
         # TODO: update the system prompt to decompose the task based on the tools will be used
     def planner_decompose_llm_f(self, query: str, human_edit: List[str] | None = None, previous_generation: str | None = None) -> Union[OrchDecompose, Dict[str, Any]]:
 
-        decompose_llm = self.llm_client.get_llm(
+        decompose_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model=self.decompose_llm,
             temperature=0,
@@ -80,12 +80,16 @@ class UtilAgents:
 
         question_decompose = decompose_prompt | structured_llm_decompose
 
-        result = question_decompose.invoke({})
+        result = question_decompose.invoke({
+            "query": query,
+            "human_edit": human_edit,
+            "previous_generation": previous_generation
+        })
 
         return result
 
     def planner_generation_llm_f(self, context: str, final_goal: str, objectives: List[str]) -> str:
-        generation_llm = self.llm_client.get_llm(
+        generation_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model=self.generation_llm,
             temperature=0,
@@ -128,7 +132,7 @@ class UtilAgents:
 
         
         
-        dynamic_agent_llm = self.llm_client.get_llm(
+        dynamic_agent_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model=self.dynamic_agent_llm,
             temperature=0,
@@ -136,7 +140,7 @@ class UtilAgents:
             num_ctx=64000,
 
         )
-        tool_llm = self.llm_client.get_llm(
+        tool_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model="llama3.1:8b",
             temperature=0,
@@ -216,12 +220,12 @@ class UtilAgents:
             tools = [web_search_tavily,run_python_code,UbuntuOSTools.open_browser,UbuntuOSTools.open_app,UbuntuOSTools.take_screenshot]
             return tools
         
-        dynamic_agent_llm = self.llm_client.get_llm(
+        dynamic_agent_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model=self.dynamic_agent_llm,
             temperature=0,
         )
-        tool_llm = self.llm_client.get_llm(
+        tool_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model="llama3.1:8b",
             temperature=0,
@@ -299,7 +303,7 @@ class UtilAgents:
 
     def chat_llm_f(self,query: str, context: str)-> str: 
 
-        chat_llm = self.llm_client.get_llm(
+        chat_llm = self.llm_client.init_ollama(
             provider=self.provider,
             model=self.chat_llm,
             temperature=0,
@@ -326,7 +330,6 @@ class UtilAgents:
                     | chat_llm
                     | StrOutputParser()
                     )
-        print("the chain ", chat_chain)
         answer = chat_chain.invoke({
             "persona": "polite and helpful assistant",
             "goal": "to chat with the user, if there is a question, answer it. Be polite and accurate",

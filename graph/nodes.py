@@ -15,8 +15,8 @@ from agents.util_agents import UtilAgents
 logger = logging.getLogger("graph.nodes")
 
 class Nodes:
-    def __init__(self, state: ConversationState | None = None):
-        self.provider = 'ollama'
+    def __init__(self, state: ConversationState | None = None, provider: str = 'ollama'):
+        self.provider = provider
         self.agents = UtilAgents(self.provider)
         self.deep_researcher_agent = DeepResearchAgent(self.provider)
         self.state = state
@@ -25,12 +25,7 @@ class Nodes:
         logger.info("--- ENTERING NODE: chat ---")
         user_query = state["messages"][-1].content
         chat_history = state["context"]
-
-        print(f"The chat input query: {user_query}")
-        print(f"The chat input chat context: {chat_history}")
-
         answer = self.agents.chat_llm_f(user_query, chat_history)
-        print('the response is', answer)
         updated_context = get_buffer_string([HumanMessage(content=user_query), AIMessage(content=answer)])
         # state["messages"] = [HumanMessage(content=user_query), AIMessage(content=answer)]
         state['answer'] = answer
